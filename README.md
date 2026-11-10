@@ -7,18 +7,20 @@ Browser tool for building and QA'ing HTML banners in Innovid: overlay a design c
 **Console** – paste on the banner preview page:
 
 ```
-(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.4.0/overlay-tool.js';document.body.appendChild(s)})()
+(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.5.0/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 **Bookmarklet** – create a bookmark with this as the URL:
 
 ```
-javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.4.0/overlay-tool.js';document.body.appendChild(s)})()
+javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.5.0/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 If the preview site blocks outside scripts, paste the contents of `overlay-tool.js` into the console instead.
 
-**Tip:** for the roomiest panel, open the banner on its own page. If pop-out is blocked inside the Innovid preview, the panel shows the banner's address to copy into a new tab.
+**Pop-out:** the panel pops out into its own window on load. Browsers only allow that right after a click, so it works from the bookmarklet; if you paste into the console it stays docked - click **⧉**. If pop-out is blocked inside the Innovid preview, the panel shows the banner's address to copy into a new tab.
+
+**Closing the pop-out window closes the tool** and forgets the pasted frame. Use **⇲** to dock the panel back into the page instead.
 
 ## Using it
 
@@ -26,18 +28,21 @@ If the preview site blocks outside scripts, paste the contents of `overlay-tool.
 - **Inspect thru link:** lets Inspect pass through the full-banner `#catch-all` clickthrough link.
 - **Timeline:** scrub, step ⏪ / ⏩ 0.5s, and play/pause.
 - **Layout Mode / Sheen Debug / Design Rules:** toggle the banner's own debug classes.
-- **⧉** pops the panel out into its own window, which helps on small sizes like 300x50. **−** minimizes the panel and **×** closes the tool.
+- **⧉** pops the panel out (it does this on load when it can), **⇲** docks it back. **−** minimizes the panel and **×** closes the tool.
 
 ## Frame editor
 
 1. Paste the frame's Contents variable (e.g. `frame4Contents`) into the box.
 2. Scrub to that frame, click **Pick**, then click an element on the banner (Esc cancels). **Parent ↑** selects the element around it.
-3. Nudge with the ← ↑ ↓ → buttons or the arrow keys (Shift = 10px), or edit the style box directly. Alt/Option + ↑ / ↓ on a number in the style box nudges it (decimals step by 0.01, e.g. `scale:1.14`).
-4. **Copy for Innovid** copies the frame with your changes written in as inline `style=""` attributes, and paste it back into the same Contents variable.
+3. Choose a mode:
+   - **Tweak** (default) - small moves, written as `margin-left` / `margin-top`. Starts from the element's current margins, so nothing jumps. Margins push the elements after it along too. On inline elements (e.g. `<span>`) `margin-top` does nothing - the tool tells you.
+   - **Layout** - big moves. The first move makes the element `position:absolute` with `left` / `top` set to where it already sits, margins folded in, and its `width` locked so text doesn't re-wrap. The elements around it close up the space it left.
+4. Move it: drag it on the banner, use the ← ↑ ↓ → buttons or arrow keys (Shift = 10px), type in the **X / Y** boxes, or edit the style box directly. Alt/Option + ↑ / ↓ on a number in the style box nudges it (decimals step by 0.01, e.g. `scale:1.14`).
+5. **Copy for Innovid** copies the frame with your changes written in as inline `style=""` attributes. Paste it back into the same Contents variable.
 
-Relative elements move with `left` / `top`; absolutely positioned ones (like `<img>`) move with margins. Nothing else in the markup changes: bare attributes like `sheen bold`, spacing, and `<script>` blocks stay exactly as typed.
+Nothing else in the markup changes: bare attributes like `sheen bold`, spacing, and `<script>` blocks stay exactly as typed.
 
-Copy before reloading the preview: nudges you haven't copied are lost on reload.
+Copy before closing the tool or reloading the preview: moves you haven't copied are lost. As a backup, closing the tool prints the frame with your moves to the console.
 
 ### Template rules learned the hard way
 

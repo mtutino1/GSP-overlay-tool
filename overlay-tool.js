@@ -1,5 +1,5 @@
 // ============================================
-// OverlayToolV3.4
+// OverlayToolV3.5
 // ============================================
 // Paste into browser console while previewing a banner.
 //
@@ -14,21 +14,27 @@
 //   full-banner #catch-all clickthrough link, so you can see the real elements
 // - Closing the tool resumes playback
 //
-// FRAME EDITOR (new in 3.3) - the main way to position things
+// FRAME EDITOR (new in 3.3, Tweak / Layout in 3.5) - the main way to position things
 // - Paste the frame's Contents variable (e.g. frame4Contents) into the box
 // - "Pick", then click an element on the banner (Esc cancels)
-// - Nudge it with the ← ↑ ↓ → buttons or your arrow keys (Shift = 10px), or type in
-//   its style box. Relative elements move with left/top, absolute ones with margins
+// - Tweak (default) = small moves, written as margin-left / margin-top
+// - Layout = big moves: the first move makes the element position:absolute, with
+//   left / top set to where it already sits and its width locked
+// - Move it by dragging it on the banner, with the ← ↑ ↓ → buttons or arrow keys
+//   (Shift = 10px), with the X / Y boxes, or by typing in its style box
 // - "Copy for Innovid" copies the frame with your changes written in as inline
 //   style="" attributes - the same format as hand-written frames. Paste it back into
 //   the same Contents variable. Nothing else in the markup is changed
-// - Copy before reloading the preview: unsaved nudges are lost on reload
+// - Copy before closing or reloading: uncopied moves are lost
+//   (closing the tool prints the frame to the console as a backup)
 //
-// SMALL BANNERS (new in 2.1)
-// - The comp goes into the banner, but the PANEL goes into the top-level page
-//   when it can, so a 300x50 iframe no longer clips it
-// - Drag the panel by its title bar
-// - "⧉" pops the panel out into its own floating window ("⇲" or closing it docks it back)
+// POP-OUT / SMALL BANNERS
+// - The panel pops out into its own window on load (3.5). If the browser blocks
+//   that, it stays docked - click "⧉"
+// - Closing the pop-out window closes the tool and forgets the pasted frame
+//   ("⇲" docks it back into the page instead)
+// - The comp goes into the banner, but a docked PANEL goes into the top-level page
+//   when it can, so a 300x50 iframe doesn't clip it. Drag it by its title bar
 // - If the panel has to live inside a tiny banner, it starts minimized - use "⧉"
 //
 // GENERAL
@@ -85,7 +91,7 @@
 
     var Z = 2147483647 // highest possible z-index
     var STEP = 0.5 // seconds per ⏪ / ⏩ click
-    var POP_SIZE = { width: 220, height: 280 }
+    var POP_SIZE = { width: 330, height: 720 }
 
     // Inspection helpers from INK LayoutHelper
     // Click-through: the full-banner #catch-all link sits on top of everything and steals Inspect
@@ -130,6 +136,9 @@
         'background:#111;color:#9fe8c8;border:1px solid #555;border-radius:3px;' +
         'font:11px/1.4 monospace;padding:4px;resize:vertical;'
     var hint = 'color:#aaa;margin:6px 0 2px;'
+    var numIn =
+        'flex:1;min-width:0;box-sizing:border-box;padding:2px 4px;' +
+        'background:#111;color:#9fe8c8;border:1px solid #555;border-radius:3px;font:11px/1.3 monospace;'
 
     // Docked: top-right inside the banner, or bottom-right of the outer page (usually clear of the banner)
     var DOCK_CSS =
@@ -189,17 +198,26 @@
                 <div data-el="frBox">
                     <div style="${hint}">1. Paste the frame's Contents variable:</div>
                     <textarea data-el="frSrc" spellcheck="false" placeholder="<offer exitTime=&quot;3&quot;> ... </offer>" style="${frArea}"></textarea>
-                    <div style="${hint}">2. Pick an element, then nudge it:</div>
+                    <div style="${hint}">2. Pick an element, then move it (or drag it):</div>
                     <div style="display:flex;gap:4px;">
                         <button data-el="frPick" title="Then click an element on the banner (Esc cancels)" style="${tlBtn}">Pick</button>
                         <button data-el="frParent" title="Select the element around this one" style="${tlBtn}">Parent ↑</button>
                     </div>
                     <div data-el="frSel" style="margin:4px 0;color:#9fe8c8;word-break:break-word;">Nothing picked</div>
                     <div style="display:flex;gap:4px;">
+                        <button data-el="frModeTweak" title="Small moves: margin-left / margin-top" style="${tlBtn}">Tweak</button>
+                        <button data-el="frModeLayout" title="Big moves: position:absolute + left / top" style="${tlBtn}">Layout</button>
+                    </div>
+                    <div data-el="frModeNote" style="color:#aaa;margin:3px 0 4px;"></div>
+                    <div style="display:flex;gap:4px;">
                         <button data-el="frL" title="Left (Shift: 10px)" style="${tlBtn}">←</button>
                         <button data-el="frU" title="Up (Shift: 10px)" style="${tlBtn}">↑</button>
                         <button data-el="frD" title="Down (Shift: 10px)" style="${tlBtn}">↓</button>
                         <button data-el="frR" title="Right (Shift: 10px)" style="${tlBtn}">→</button>
+                    </div>
+                    <div style="display:flex;gap:4px;align-items:center;margin-top:4px;">
+                        X <input data-el="frX" type="number" step="1" style="${numIn}">
+                        Y <input data-el="frY" type="number" step="1" style="${numIn}">
                     </div>
                     <textarea data-el="frStyle" spellcheck="false" placeholder="style of the picked element" style="${frStyleArea}"></textarea>
                     <div style="${hint}">3. Paste the result back into Innovid:</div>
@@ -214,9 +232,14 @@
     `
     panelDoc.body.appendChild(panel)
 
-    // Look up elements inside OUR panel only (avoids clashing with page IDs)
+    // Panel elements by data-el name, looked up once: they're never replaced, only updated,
+    // and the references survive the panel moving into the pop-out window
+    var els = {}
+    Array.prototype.forEach.call(panel.querySelectorAll('[data-el]'), function (n) {
+        els[n.getAttribute('data-el')] = n
+    })
     function get(name) {
-        return panel.querySelector('[data-el="' + name + '"]')
+        return els[name]
     }
 
     // ---------- Helpers ----------
@@ -330,22 +353,29 @@
     // Picks elements on the banner and writes their positioning back into the pasted
     // frame markup as inline style="" attributes. Everything else in the markup is kept
     // exactly as typed (bare attributes like "sheen bold", spacing, <img />, etc).
-    var FRAME_KEY = 'overlayToolFrameSrc'
+    var FRAME_KEY = 'overlayToolFrameSrc' // 3.4 saved the pasted frame here; 3.5 only clears it
     var VOID_TAGS = { img: 1, br: 1, hr: 1, input: 1, meta: 1, link: 1, source: 1, wbr: 1 }
     var frOpen = true
     var frNodes = [] // tags found in the pasted markup, in order
+    var frPickSel = '' // selector matching every tag type in the pasted markup
     var frEdits = {} // source tag index -> style text being edited
     var frSelIdx = null // source tag index of the picked element
     var frSelEl = null // the picked element on the banner
     var frHoverEl = null
     var frPicking = false
     var frRaf = 0
+    var frMode = 'tweak' // 'tweak' = margins, 'layout' = position:absolute + left/top
+    var frDirty = false // moves made since the last Copy
+    var frDrag = null
+    var frBlockClick = false
 
     var frameStyle = doc.createElement('style') // live preview of the nudges
     frameStyle.setAttribute('data-overlay-tool', 'frame-edits')
     doc.body.appendChild(frameStyle)
     var pickStyle = doc.createElement('style')
-    pickStyle.textContent = 'html.ot-picking, html.ot-picking * { cursor: crosshair !important; }'
+    pickStyle.textContent =
+        'html.ot-picking, html.ot-picking * { cursor: crosshair !important; }' +
+        'html.ot-can-drag, html.ot-can-drag * { cursor: move !important; }'
     ;(doc.head || doc.documentElement).appendChild(pickStyle)
 
     function makeBox(css) {
@@ -402,6 +432,15 @@
             n.text = norm(n.text)
         })
         return nodes
+    }
+
+    function setFrame(src) {
+        frNodes = parseFrame(src)
+        var names = {}
+        frNodes.forEach(function (n) {
+            if (n.name !== 'br') names[n.name] = 1
+        })
+        frPickSel = Object.keys(names).join(',')
     }
 
     var STYLE_ATTR = /\sstyle\s*=\s*("([^"]*)"|'([^']*)')/i
@@ -505,15 +544,10 @@
     // Smallest visible element from the pasted markup under the pointer (ignores pointer-events,
     // so it works even when the template or the clickthrough link swallows clicks)
     function elementAt(x, y) {
-        var names = {}
-        frNodes.forEach(function (n) {
-            if (n.name !== 'br') names[n.name] = 1
-        })
-        var sel = Object.keys(names).join(',')
-        if (!sel) return null
+        if (!frPickSel) return null
         var best = null
         var bestArea = Infinity
-        Array.prototype.forEach.call(doc.querySelectorAll(sel), function (el) {
+        Array.prototype.forEach.call(doc.querySelectorAll(frPickSel), function (el) {
             var r = el.getBoundingClientRect()
             if (x < r.left || x > r.right || y < r.top || y > r.bottom) return
             var area = r.width * r.height
@@ -587,6 +621,7 @@
         get('frSel').textContent = describe(node)
         get('frStyle').value = frSelIdx in frEdits ? frEdits[frSelIdx] : styleOf(node)
         frStatus('')
+        refreshXY()
         panel.focus() // so the arrow keys nudge right away
     }
 
@@ -645,44 +680,236 @@
         frStatus('')
     }
 
-    // ----- Nudging -----
-    function bump(decls, prop, d) {
-        var e = findDecl(decls, prop)
-        if (!e) {
-            e = [prop, '0px']
-            decls.push(e)
-        }
-        var m = /^(-?\d*\.?\d+)(px)?$/.exec(e[1])
-        if (!m) {
-            frStatus("Can't nudge " + prop + ' (' + e[1] + ') - edit it in the box instead.')
-            return
-        }
-        e[1] = Math.round(parseFloat(m[1]) + d) + 'px'
+    // ----- Moving: Tweak (margins) vs Layout (absolute) -----
+    var MODES = {
+        tweak: {
+            props: ['margin-left', 'margin-top'],
+            note: 'Small moves: margin-left / margin-top',
+        },
+        layout: {
+            props: ['left', 'top'],
+            note: 'Big moves: the first move sets position:absolute + left / top and locks the width. Things around it may shift.',
+        },
     }
 
-    // Relative (or unpositioned) elements move with left/top; absolute ones with margins,
-    // like the hand-written frames do
-    function nudgeSelected(dx, dy) {
-        if (frSelIdx == null) {
+    function setDecl(decls, prop, value) {
+        var d = findDecl(decls, prop)
+        if (d) d[1] = value
+        else if (prop === 'position') decls.unshift([prop, value])
+        else decls.push([prop, value])
+    }
+
+    function pxOf(v) {
+        var m = /^(-?\d*\.?\d+)(px)?$/.exec(v)
+        return m ? parseFloat(m[1]) : null
+    }
+
+    // cs = getComputedStyle(frSelEl), measured once per move and passed down
+    function isAbsolute(decls, cs) {
+        var pos = findDecl(decls, 'position')
+        return /absolute|fixed/.test(pos ? pos[1] : cs.position)
+    }
+
+    // Current X / Y for the active mode: from the style box if it's there, otherwise from
+    // where the element really is - so the first move starts from the template's own
+    // margins instead of jumping to 0
+    function readXY(decls, cs) {
+        var notYetAbs = frMode === 'layout' && !isAbsolute(decls, cs)
+        return MODES[frMode].props.map(function (p, i) {
+            var d = findDecl(decls, p)
+            if (d) return pxOf(d[1])
+            if (notYetAbs) return i ? frSelEl.offsetTop : frSelEl.offsetLeft
+            return parseFloat(cs.getPropertyValue(p)) || 0
+        })
+    }
+
+    // Take the element out of the flow without it jumping: left/top = where it sits now
+    // (margins folded in), width locked so its text doesn't re-wrap. Returns a status note.
+    function makeAbsolute(decls, cs) {
+        var el = frSelEl
+        var x = el.offsetLeft // ignores GSAP transforms, which is what we want
+        var y = el.offsetTop
+        var w = parseFloat(cs.width) // "auto" (NaN) for inline elements
+        if (isNaN(w)) {
+            w = el.offsetWidth
+            if (cs.boxSizing !== 'border-box') {
+                ;['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].forEach(function (p) {
+                    w -= parseFloat(cs[p]) || 0
+                })
+            }
+        }
+        setDecl(decls, 'position', 'absolute')
+        setDecl(decls, 'left', x + 'px')
+        setDecl(decls, 'top', y + 'px')
+        if (parseFloat(cs.marginLeft)) setDecl(decls, 'margin-left', '0px')
+        if (parseFloat(cs.marginTop)) setDecl(decls, 'margin-top', '0px')
+        if (!findDecl(decls, 'width') && w > 0) setDecl(decls, 'width', Math.ceil(w) + 'px')
+
+        var note = 'Now position:absolute - things around it may shift.'
+        var root = frameRoot(el)
+        var op = el.offsetParent
+        if (root && op && !root.contains(op)) {
+            note +=
+                ' Heads up: left/top are measured from <' +
+                op.tagName.toLowerCase() +
+                '>, outside the frame wrapper.'
+        }
+        return note
+    }
+
+    // Move the picked element. fn gets the current [x, y] and returns the new [x, y].
+    function editXY(fn) {
+        if (frSelIdx == null || !frSelEl) {
             frStatus('Pick an element first.')
             return
         }
         var decls = parseDecls(get('frStyle').value)
-        var pos = findDecl(decls, 'position')
-        var abs = pos && /absolute|fixed/.test(pos[1])
-        if (!pos) decls.unshift(['position', 'relative'])
-        else if (pos[1] === 'static') pos[1] = 'relative'
-        if (dx) bump(decls, abs ? 'margin-left' : 'left', dx)
-        if (dy) bump(decls, abs ? 'margin-top' : 'top', dy)
-        get('frStyle').value = serializeDecls(decls)
-        onStyleInput()
+        var before = serializeDecls(decls)
+        var cs = win.getComputedStyle(frSelEl)
+        var note = ''
+        if (frMode === 'layout' && !isAbsolute(decls, cs)) note = makeAbsolute(decls, cs)
+        var props = MODES[frMode].props
+        var cur = readXY(decls, cs)
+        if (cur[0] == null || cur[1] == null) {
+            frStatus("Can't move it: " + props.join(' / ') + " isn't in px - edit it in the style box instead.")
+            return
+        }
+        var next = fn(cur)
+        props.forEach(function (p, i) {
+            if (next[i] === cur[i] || isNaN(next[i])) return
+            // An element the CSS anchors with right / bottom would stretch once we add
+            // left / top too, so release the other side the first time we take over
+            var other = OPPOSITE[p]
+            if (other && !findDecl(decls, p) && !findDecl(decls, other)) setDecl(decls, other, 'auto')
+            setDecl(decls, p, Math.round(next[i]) + 'px')
+        })
+        if (frMode === 'tweak' && next[1] !== cur[1] && cs.display === 'inline') {
+            note = "margin-top doesn't move inline elements. Use Layout, or add display:inline-block in the style box."
+        }
+        var after = serializeDecls(decls)
+        if (after !== before) {
+            get('frStyle').value = after
+            onStyleInput()
+        }
+        frStatus(note)
+    }
+    var OPPOSITE = { left: 'right', top: 'bottom' }
+
+    function nudgeSelected(dx, dy) {
+        editXY(function (c) {
+            return [c[0] + dx, c[1] + dy]
+        })
     }
 
     function onStyleInput() {
         if (frSelIdx == null) return
         frEdits[frSelIdx] = get('frStyle').value
+        frDirty = true
         applyFrameEdits()
+        refreshXY()
     }
+
+    // Show the active mode's X / Y (skips a box you're typing in)
+    function refreshXY() {
+        var xy =
+            frSelEl && frSelEl.isConnected
+                ? readXY(parseDecls(get('frStyle').value), win.getComputedStyle(frSelEl))
+                : [null, null]
+        ;['frX', 'frY'].forEach(function (n, i) {
+            var box = get(n)
+            if (box.ownerDocument.activeElement === box) return
+            box.value = xy[i] == null ? '' : Math.round(xy[i])
+        })
+    }
+
+    function setMode(m) {
+        frMode = m
+        ;[
+            ['frModeTweak', 'tweak'],
+            ['frModeLayout', 'layout'],
+        ].forEach(function (b) {
+            var on = b[1] === m
+            get(b[0]).style.background = on ? '#9fe8c8' : '#ddd'
+            get(b[0]).style.fontWeight = on ? 'bold' : 'normal'
+        })
+        get('frModeNote').textContent = MODES[m].note
+        refreshXY()
+    }
+
+    // ----- Drag the picked element on the banner -----
+    function overSelected(e) {
+        if (!frSelEl || frPicking || !frSelEl.isConnected || panel.contains(e.target)) return false
+        var r = frSelEl.getBoundingClientRect()
+        return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+    }
+
+    // Banner px per screen px (1 unless the banner is scaled with a CSS transform)
+    function dragScale() {
+        var p = frSelEl.offsetParent || doc.body
+        var s = p.offsetWidth ? p.getBoundingClientRect().width / p.offsetWidth : 1
+        return isFinite(s) && s > 0.05 ? s : 1
+    }
+
+    function onDragDown(e) {
+        if (e.button !== 0 || !overSelected(e)) return
+        stopEvent(e)
+        frBlockClick = true // the click that follows mustn't fire the banner's clickthrough
+        frDrag = { sx: e.clientX, sy: e.clientY, scale: dragScale(), start: null }
+        try {
+            e.target.setPointerCapture(e.pointerId)
+        } catch (err) {}
+    }
+
+    function onDragMove(e) {
+        doc.documentElement.classList.toggle('ot-can-drag', !!frDrag || overSelected(e))
+        if (!frDrag) return
+        stopEvent(e)
+        var dx = (e.clientX - frDrag.sx) / frDrag.scale
+        var dy = (e.clientY - frDrag.sy) / frDrag.scale
+        if (!frDrag.start && Math.abs(dx) < 2 && Math.abs(dy) < 2) return // still just a click
+        editXY(function (cur) {
+            if (!frDrag.start) frDrag.start = cur
+            return [frDrag.start[0] + dx, frDrag.start[1] + dy]
+        })
+    }
+
+    function onDragUp(e) {
+        if (!frDrag) return
+        stopEvent(e)
+        frDrag = null
+        setTimeout(function () {
+            frBlockClick = false
+        }, 0)
+    }
+
+    function onDragClick(e) {
+        if (!frBlockClick) return
+        frBlockClick = false
+        stopEvent(e)
+    }
+
+    // Arrow keys nudge the picked element - from the panel or from the banner
+    // (after picking, focus is usually on the banner, especially when popped out).
+    // Listens on both the panel and the banner document; when the panel is docked inside
+    // the banner a key reaches both, and the defaultPrevented check stops the second nudge.
+    function arrowKey(e) {
+        if (e.defaultPrevented || frSelIdx == null || frPicking) return
+        var tag = e.target.tagName
+        if (tag === 'TEXTAREA' || tag === 'INPUT' || e.target.isContentEditable) return
+        var k = e.shiftKey ? 10 : 1
+        var moves = { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, -k], ArrowDown: [0, k] }
+        if (!moves[e.key]) return
+        e.preventDefault()
+        nudgeSelected(moves[e.key][0], moves[e.key][1])
+    }
+
+    var DRAG_EVENTS = [
+        ['pointerdown', onDragDown],
+        ['pointermove', onDragMove],
+        ['pointerup', onDragUp],
+        ['pointercancel', onDragUp],
+        ['click', onDragClick],
+    ]
 
     function frameOutput() {
         var src = get('frSrc').value
@@ -698,17 +925,12 @@
         return src
     }
 
-    function saveFrame() {
-        try {
-            panelWin.localStorage.setItem(FRAME_KEY, get('frSrc').value)
-        } catch (e) {}
-    }
-
     function resetSelection() {
         frSelIdx = null
         frSelEl = null
         get('frSel').textContent = 'Nothing picked'
         get('frStyle').value = ''
+        refreshXY()
     }
 
     // ----- Wiring -----
@@ -720,14 +942,14 @@
     })
 
     get('frSrc').addEventListener('input', function () {
-        frNodes = parseFrame(this.value)
+        setFrame(this.value)
         var had = Object.keys(frEdits).length
         frEdits = {}
         clearMarks()
         applyFrameEdits()
         resetSelection()
-        saveFrame()
-        frStatus(had ? 'Frame changed - unsaved nudges were cleared.' : '')
+        frDirty = false
+        frStatus(had ? 'Frame changed - uncopied moves were cleared.' : '')
     })
     get('frSrc').addEventListener('keydown', function (e) {
         e.stopPropagation()
@@ -741,7 +963,7 @@
     get('frParent').addEventListener('click', function () {
         if (!frSelEl) return frStatus('Pick an element first.')
         var p = frSelEl.parentElement
-        while (p && !(frameRoot(p) || p.matches('offer, rtb'))) p = null
+        if (p && !frameRoot(p)) p = null // don't climb out of the frame wrapper
         while (p && !mapToSource(p)) p = p.parentElement
         if (p) select(p)
         else frStatus('Already at the outermost element.')
@@ -759,18 +981,31 @@
         })
     })
 
-    // Arrow keys nudge the picked element when the panel (not a text box) has focus
     panel.tabIndex = -1
     panel.style.outline = 'none'
-    panel.addEventListener('keydown', function (e) {
-        var tag = e.target.tagName
-        if (tag === 'TEXTAREA' || tag === 'INPUT') return
-        var k = e.shiftKey ? 10 : 1
-        var moves = { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, -k], ArrowDown: [0, k] }
-        if (moves[e.key] && frSelIdx != null) {
-            e.preventDefault()
-            nudgeSelected(moves[e.key][0], moves[e.key][1])
-        }
+    panel.addEventListener('keydown', arrowKey)
+
+    get('frModeTweak').addEventListener('click', function () {
+        setMode('tweak')
+    })
+    get('frModeLayout').addEventListener('click', function () {
+        setMode('layout')
+    })
+
+    ;['frX', 'frY'].forEach(function (n, i) {
+        get(n).addEventListener('input', function () {
+            var v = parseFloat(this.value)
+            if (isNaN(v)) return
+            editXY(function (cur) {
+                var next = cur.slice()
+                next[i] = v
+                return next
+            })
+        })
+        get(n).addEventListener('keydown', function (e) {
+            e.stopPropagation()
+        })
+        get(n).addEventListener('blur', refreshXY)
     })
 
     get('frStyle').addEventListener('input', onStyleInput)
@@ -787,8 +1022,8 @@
         var out = frameOutput()
         var ta = get('frSrc')
         ta.value = out // the box now holds the finished frame...
-        frNodes = parseFrame(out) // ...and the nudges stay live (tag order is unchanged)
-        saveFrame()
+        setFrame(out) // ...and the nudges stay live (tag order is unchanged)
+        frDirty = false
         copyFrom(ta, this)
         frStatus("Copied. Paste it into this frame's Contents variable in Innovid, then save.")
     })
@@ -796,21 +1031,33 @@
     get('frUndo').addEventListener('click', function () {
         if (!Object.keys(frEdits).length) return
         frEdits = {}
+        frDirty = false
         applyFrameEdits()
         if (frSelIdx != null) get('frStyle').value = styleOf(frNodes[frSelIdx])
-        frStatus('Nudges undone.')
+        refreshXY()
+        frStatus('Moves undone.')
     })
 
     function initFrameEditor() {
         try {
-            get('frSrc').value = panelWin.localStorage.getItem(FRAME_KEY) || ''
+            panelWin.localStorage.removeItem(FRAME_KEY) // forget any frame 3.4 saved
         } catch (e) {}
-        frNodes = parseFrame(get('frSrc').value)
+        setFrame(get('frSrc').value)
+        setMode('tweak')
+        DRAG_EVENTS.forEach(function (d) {
+            doc.addEventListener(d[0], d[1], true)
+        })
+        doc.addEventListener('keydown', arrowKey)
         frLoop()
     }
 
     function destroyFrameEditor() {
         stopPick()
+        DRAG_EVENTS.forEach(function (d) {
+            doc.removeEventListener(d[0], d[1], true)
+        })
+        doc.removeEventListener('keydown', arrowKey)
+        doc.documentElement.classList.remove('ot-can-drag')
         win.cancelAnimationFrame(frRaf)
         clearMarks()
         frameStyle.remove()
@@ -818,7 +1065,6 @@
         selBox.remove()
         hovBox.remove()
     }
-
 
     // ---------- Minimize ----------
     // A panel stuck inside a short banner starts minimized so it doesn't cover the whole ad
@@ -877,48 +1123,59 @@
     var popWin = null
     var destroyed = false
 
-    function popOut() {
+    // auto = the attempt on load. Browsers only allow pop-ups right after a click, so it
+    // can fail quietly (e.g. pasted into the console) - then the ⧉ button does it.
+    function popOut(auto) {
         var pip = panelWin === panelWin.top && panelWin.documentPictureInPicture
-        var req = pip
-            ? pip.requestWindow(POP_SIZE)
-            : Promise.resolve(
-                  panelWin.open(
-                      '',
-                      'OverlayToolV3',
-                      'popup,width=' +
-                          POP_SIZE.width +
-                          ',height=' +
-                          POP_SIZE.height
+        var req
+        try {
+            req = pip
+                ? pip.requestWindow(POP_SIZE)
+                : Promise.resolve(
+                      panelWin.open(
+                          '',
+                          'OverlayToolV3',
+                          'popup,width=' + POP_SIZE.width + ',height=' + POP_SIZE.height
+                      )
                   )
-              )
+        } catch (e) {
+            req = Promise.reject(e)
+        }
 
         req.then(function (w) {
             if (!w) throw new Error('popup blocked')
+            if (destroyed) return w.close()
             popWin = w
+            minimized = false
             w.document.title = 'OverlayToolV3'
             w.document.body.style.cssText = 'margin:0;background:#000;'
             w.document.body.appendChild(panel) // moves the panel, listeners included
             panel.style.cssText = POP_CSS
+            get('frSrc').style.height = '110px' // room to read code, even if it was docked in a banner
             get('pop').textContent = '⇲'
             get('pop').title = 'Dock back into the page'
             applyMinimized()
-            w.addEventListener('pagehide', dock) // fires when the user closes the window
+            // Closing the window closes the tool. (⇲ docks first, so popWin is already null then.)
+            w.addEventListener('pagehide', function () {
+                if (popWin === w) destroy()
+            })
         }).catch(function (err) {
+            console.warn(
+                'OverlayToolV3: could not pop out (' + err.message + '). ' +
+                    'Click ⧉ to try again, allow popups for this site, or open the banner on its own page.'
+            )
+            // A plain page on load: it just needs a click first, the ⧉ button will do it
+            if (auto && panelWin === panelWin.top) return
             // Usually: the banner sits in a sandboxed, different-origin iframe that may not open windows.
             // Offer the banner's own address instead - opened as its own tab, the tool has room again.
-            minimized = false
-            applyMinimized()
             get('popNote').style.display = 'block'
             get('popUrl').value = win.location.href
+            console.log('OverlayToolV3: open the banner on its own page: ' + win.location.href)
+            if (auto) return // on load, leave a tiny banner's panel minimized rather than cover the ad
+            minimized = false
+            applyMinimized()
             get('popUrl').focus()
             get('popUrl').select()
-            console.log('OverlayToolV3: open the banner on its own page: ' + win.location.href)
-            console.warn(
-                'OverlayToolV3: could not pop out (' +
-                    err.message +
-                    '). ' +
-                    'Allow popups for this site, or paste the tool into the top page instead of the banner frame.'
-            )
         })
     }
 
@@ -929,6 +1186,7 @@
         if (destroyed) return
         panelDoc.body.appendChild(panel)
         panel.style.cssText = DOCK_CSS
+        get('frSrc').style.height = inBanner ? '60px' : '110px'
         get('pop').textContent = '⧉'
         get('pop').title = 'Pop out to its own window'
         applyMinimized()
@@ -937,7 +1195,7 @@
 
     get('pop').addEventListener('click', function () {
         if (popWin) dock()
-        else popOut()
+        else popOut(false)
     })
 
     // ---------- Timeline controls ----------
@@ -1005,6 +1263,17 @@
 
     // ---------- Exit ----------
     function destroy() {
+        if (destroyed) return
+        if (frDirty && frNodes.length) {
+            try {
+                console.log(
+                    'OverlayToolV3: closed with uncopied moves. Your frame, for Innovid:\n\n' + frameOutput()
+                )
+            } catch (e) {}
+        }
+        try {
+            panelWin.localStorage.removeItem(FRAME_KEY)
+        } catch (e) {}
         destroyed = true
         if (popWin) {
             var w = popWin
@@ -1027,7 +1296,7 @@
         ;[window, win, panelWin].forEach(function (w) {
             delete w.__overlayToolV3
         })
-        console.log('OverlayToolV3.4 closed')
+        console.log('OverlayToolV3.5 closed')
     }
 
     var api = { destroy: destroy }
@@ -1036,7 +1305,7 @@
     })
 
     console.log(
-        'OverlayToolV3.4 loaded' +
+        'OverlayToolV3.5 loaded' +
             (inBanner ? '' : ' - comp in banner iframe, panel in outer page')
     )
     console.log(
@@ -1048,4 +1317,6 @@
         console.log(
             'Small banner: panel started minimized. Click ⧉ to pop it out into its own window.'
         )
+
+    popOut(true)
 })()
