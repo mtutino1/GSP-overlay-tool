@@ -1,5 +1,5 @@
 // ============================================
-// OverlayToolV3.5
+// OverlayToolV3.5.1
 // ============================================
 // Paste into browser console while previewing a banner.
 //
@@ -262,9 +262,8 @@
     }
 
     // ---------- Comp controls ----------
-    get('file').addEventListener('change', function (e) {
-        var file = e.target.files[0]
-        if (!file) return
+    function loadImageFile(file) {
+        if (!file || !/^image\//.test(file.type)) return false
         var reader = new FileReader()
         reader.onload = function (ev) {
             img.src = ev.target.result
@@ -272,7 +271,50 @@
             get('show').checked = true
         }
         reader.readAsDataURL(file)
+        return true
+    }
+
+    get('file').addEventListener('change', function (e) {
+        loadImageFile(e.target.files[0])
     })
+
+    // The file dialog can refuse to open inside the pop-out window, so also accept
+    // a dropped image (on the panel or the banner page) or a pasted one (Ctrl/Cmd+V)
+    function hasFiles(e) {
+        return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0
+    }
+    function onDragOver(e) {
+        if (!hasFiles(e)) return
+        e.preventDefault() // required, or the browser just opens the image
+        panel.style.outline = '2px dashed #9fe8c8'
+    }
+    function onDragLeave() {
+        panel.style.outline = ''
+    }
+    function onDrop(e) {
+        if (!hasFiles(e)) return
+        e.preventDefault()
+        panel.style.outline = ''
+        loadImageFile(e.dataTransfer.files[0])
+    }
+    function onPaste(e) {
+        var items = (e.clipboardData && e.clipboardData.items) || []
+        for (var i = 0; i < items.length; i++) {
+            if (items[i].kind === 'file' && loadImageFile(items[i].getAsFile())) {
+                e.preventDefault()
+                return
+            }
+        }
+    }
+    var dropTargets = [panel, doc]
+    dropTargets.forEach(function (t) {
+        t.addEventListener('dragover', onDragOver)
+        t.addEventListener('dragleave', onDragLeave)
+        t.addEventListener('drop', onDrop)
+    })
+    panel.addEventListener('paste', onPaste)
+    doc.addEventListener('paste', onPaste)
+    get('file').title = 'Choose an image - or drop / paste one onto this panel'
 
     get('op').addEventListener('input', function () {
         img.style.opacity = this.value / 100
@@ -1275,6 +1317,10 @@
             panelWin.localStorage.removeItem(FRAME_KEY)
         } catch (e) {}
         destroyed = true
+        doc.removeEventListener('dragover', onDragOver)
+        doc.removeEventListener('dragleave', onDragLeave)
+        doc.removeEventListener('drop', onDrop)
+        doc.removeEventListener('paste', onPaste)
         if (popWin) {
             var w = popWin
             dock()
@@ -1296,7 +1342,7 @@
         ;[window, win, panelWin].forEach(function (w) {
             delete w.__overlayToolV3
         })
-        console.log('OverlayToolV3.5 closed')
+        console.log('OverlayToolV3.5.1 closed')
     }
 
     var api = { destroy: destroy }
@@ -1305,7 +1351,7 @@
     })
 
     console.log(
-        'OverlayToolV3.5 loaded' +
+        'OverlayToolV3.5.1 loaded' +
             (inBanner ? '' : ' - comp in banner iframe, panel in outer page')
     )
     console.log(

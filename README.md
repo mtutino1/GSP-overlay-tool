@@ -7,13 +7,13 @@ Browser tool for building and QA'ing HTML banners in Innovid: overlay a design c
 **Console** – paste on the banner preview page:
 
 ```
-(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.5.0/overlay-tool.js';document.body.appendChild(s)})()
+(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.5.1/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 **Bookmarklet** – create a bookmark with this as the URL:
 
 ```
-javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.5.0/overlay-tool.js';document.body.appendChild(s)})()
+javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.5.1/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 If the preview site blocks outside scripts, paste the contents of `overlay-tool.js` into the console instead.
@@ -53,5 +53,5 @@ Copy before closing the tool or reloading the preview: moves you haven't copied 
 ## Releasing a new version
 
 1. Update `overlay-tool.js` and push.
-2. Tag it, e.g. `git tag v3.5.0 && git push origin v3.5.0` (or create a release on GitHub with a new tag).
+2. Tag it, e.g. `git tag v3.5.1 && git push origin v3.5.1` (or create a release on GitHub with a new tag).
 3. Change the `@v…` version to the new tag in the loader and bookmarklet above.
