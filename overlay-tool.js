@@ -1,5 +1,5 @@
 // ============================================
-// OverlayToolV3.7.0
+// OverlayToolV3.8.0
 // ============================================
 // Paste into browser console while previewing a banner.
 //
@@ -230,6 +230,12 @@
                         <button data-el="frFontDn" title="Smaller (Shift: 0.5px)" style="${tlBtn}">−</button>
                         <input data-el="frFont" type="number" step="0.5" style="${numIn}">
                         <button data-el="frFontUp" title="Bigger (Shift: 0.5px)" style="${tlBtn}">+</button>
+                    </div>
+                    <div style="display:flex;gap:4px;align-items:center;margin-top:4px;" title="Space between lines of a multi-line text (unitless, e.g. 1.2). Writes line-height into the style">
+                        Line
+                        <button data-el="frLhDn" title="Tighter (Shift: 0.01)" style="${tlBtn}">−</button>
+                        <input data-el="frLh" type="number" step="0.05" style="${numIn}">
+                        <button data-el="frLhUp" title="Looser (Shift: 0.01)" style="${tlBtn}">+</button>
                     </div>
                     <div style="display:flex;gap:4px;align-items:center;margin-top:4px;">
                         Align
@@ -1124,6 +1130,10 @@
         if (fontBox.ownerDocument.activeElement !== fontBox) {
             fontBox.value = live ? fmtPx(curFontSize(parseDecls(get('frStyle').value), cs)) : ''
         }
+        var lhBox = get('frLh')
+        if (lhBox.ownerDocument.activeElement !== lhBox) {
+            lhBox.value = live ? fmtRatio(curLineHeight(parseDecls(get('frStyle').value), cs)) : ''
+        }
         var t = sizeTarget()
         ;[
             ['frImgH', 'height'],
@@ -1171,6 +1181,32 @@
             onStyleInput()
         }
         frStatus(note)
+    }
+
+    // line-height as a unitless ratio of the font size (the form the Innovid code uses)
+    function fmtRatio(v) {
+        return String(Math.round(v * 100) / 100)
+    }
+    function curLineHeight(decls, cs) {
+        var d = findDecl(decls, 'line-height')
+        if (d) {
+            var raw = String(d[1]).trim()
+            if (/^[\d.]+$/.test(raw)) return parseFloat(raw)
+            var px = pxOf(raw)
+            if (px != null) return px / curFontSize(decls, cs)
+        }
+        var lh = parseFloat(cs.lineHeight) // "normal" gives NaN
+        return isNaN(lh) ? 1.2 : lh / parseFloat(cs.fontSize)
+    }
+    function setLineHeight(v) {
+        editDecls(function (decls) {
+            setDecl(decls, 'line-height', fmtRatio(Math.max(0.5, v)))
+        })
+    }
+    function bumpLine(delta) {
+        editDecls(function (decls, cs) {
+            setDecl(decls, 'line-height', fmtRatio(Math.max(0.5, curLineHeight(decls, cs) + delta)))
+        })
     }
 
     function bumpFont(delta) {
@@ -1649,6 +1685,21 @@
         e.stopPropagation()
     })
     get('frFont').addEventListener('blur', refreshXY)
+    get('frLhDn').addEventListener('click', function (e) {
+        bumpLine(e.shiftKey ? -0.01 : -0.05)
+    })
+    get('frLhUp').addEventListener('click', function (e) {
+        bumpLine(e.shiftKey ? 0.01 : 0.05)
+    })
+    get('frLh').addEventListener('input', function () {
+        var v = parseFloat(this.value)
+        if (isNaN(v) || v <= 0) return
+        setLineHeight(v)
+    })
+    get('frLh').addEventListener('keydown', function (e) {
+        e.stopPropagation()
+    })
+    get('frLh').addEventListener('blur', refreshXY)
     get('frAlLeft').addEventListener('click', function () {
         setAlign('left')
     })
@@ -1958,7 +2009,7 @@
         ;[window, win, panelWin].forEach(function (w) {
             delete w.__overlayToolV3
         })
-        console.log('OverlayToolV3.7.0 closed')
+        console.log('OverlayToolV3.8.0 closed')
     }
 
     var api = { destroy: destroy }
@@ -1967,7 +2018,7 @@
     })
 
     console.log(
-        'OverlayToolV3.7.0 loaded' +
+        'OverlayToolV3.8.0 loaded' +
             (inBanner ? '' : ' - comp in banner iframe, panel in outer page')
     )
     console.log(
