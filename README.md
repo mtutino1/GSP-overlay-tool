@@ -7,13 +7,13 @@ Browser tool for building and QA'ing HTML banners in Innovid: overlay a design c
 **Console** – paste on the banner preview page:
 
 ```
-(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.6.0/overlay-tool.js';document.body.appendChild(s)})()
+(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.6.1/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 **Bookmarklet** – create a bookmark with this as the URL:
 
 ```
-javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.6.0/overlay-tool.js';document.body.appendChild(s)})()
+javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.6.1/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 If the preview site blocks outside scripts, paste the contents of `overlay-tool.js` into the console instead.
@@ -39,6 +39,7 @@ If the preview site blocks outside scripts, paste the contents of `overlay-tool.
    - **Nudge** - small moves, written as `margin-left` / `margin-top`. Margins push the elements after it along too. On inline elements (e.g. `<span>`) `margin-top` does nothing - the tool tells you.
 4. Move it: drag it on the banner, use the ← ↑ ↓ → buttons or arrow keys (Shift = 10px), type in the **X / Y** boxes, or edit the style box directly. Alt/Option + ↑ / ↓ on a number in the style box nudges it (decimals step by 0.01, e.g. `scale:1.14`). **Undo** (or Ctrl+Z) steps back one move; **Undo all** throws everything away.
 5. **Size − / +** changes `font-size` (Shift = 0.5px); **Left / Center / Right** sets `text-align`.
+   - **Image H / W** (with an image or an image-only line selected): type a height or width in px, or use the −/+ buttons (Shift = 5px). It writes `height:Npx` into the style and drops any old `height="N"` attribute.
 6. **Text box:** edit the picked element's text. Put `<br>` where a line should break. The banner previews it (approximately - the template may split the text).
 7. **Detach image:** an `<img>` that shares a `<line>` with text moves with that text. This puts the image in a `<line>` of its own, in the same spot, so it moves independently.
 8. **Copy for Innovid** copies the frame with your changes written in as inline `style=""` attributes. Paste it back into the same Contents variable. With **Tidy on copy** (on by default) it also closes tags that were left open (a missing `</big-price>` or `</rtb>`) and drops repeated style properties.
@@ -58,5 +59,5 @@ Copy before closing the tool or reloading the preview: moves you haven't copied 
 ## Releasing a new version
 
 1. Update `overlay-tool.js` and push.
-2. Tag it, e.g. `git tag v3.6.0 && git push origin v3.6.0` (or create a release on GitHub with a new tag).
+2. Tag it, e.g. `git tag v3.6.1 && git push origin v3.6.1` (or create a release on GitHub with a new tag).
 3. Change the `@v…` version to the new tag in the loader and bookmarklet above.

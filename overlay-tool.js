@@ -1,5 +1,5 @@
 // ============================================
-// OverlayToolV3.6.0
+// OverlayToolV3.6.1
 // ============================================
 // Paste into browser console while previewing a banner.
 //
@@ -236,6 +236,13 @@
                         <button data-el="frAlLeft" title="text-align: left" style="${tlBtn}">Left</button>
                         <button data-el="frAlCenter" title="text-align: center" style="${tlBtn}">Center</button>
                         <button data-el="frAlRight" title="text-align: right" style="${tlBtn}">Right</button>
+                    </div>
+                    <div style="display:flex;gap:4px;align-items:center;margin-top:4px;" title="Pick an image (or the line that only holds one). Writes height / width into its style">
+                        Image H
+                        <button data-el="frImgDn" title="Shorter (Shift: 5px)" style="${tlBtn}">−</button>
+                        <input data-el="frImgH" type="number" step="1" style="${numIn}">
+                        <button data-el="frImgUp" title="Taller (Shift: 5px)" style="${tlBtn}">+</button>
+                        W <input data-el="frImgW" type="number" step="1" style="${numIn}">
                     </div>
                     <div style="${hint}">Text - put &lt;br&gt; where a line should break:</div>
                     <textarea data-el="frText" spellcheck="false" placeholder="text of the picked element" style="${frStyleArea}color:#fff;"></textarea>
@@ -943,8 +950,10 @@
         return out
     }
 
-    function freezeLevel(parent, isRoot, target, tally) {
-        var units = unitsIn(parent, isRoot)
+    function freezeLevel(parent, isRoot, target, tally, keepFlow) {
+        var units = unitsIn(parent, isRoot).filter(function (u) {
+            return !(keepFlow && u === target)
+        })
         // measure everything first: pinning one line would move the ones after it
         var spots = units.map(function (u) {
             return currentSpot(u, win.getComputedStyle(u))
@@ -967,22 +976,23 @@
         if (units.length) applyFrameEdits() // so the next level is measured in its final surroundings
         units.forEach(function (u) {
             var inside = target && u !== target && u.contains(target)
-            if (FREEZE_CONTAINERS[u.tagName.toLowerCase()] || inside) freezeLevel(u, false, target, tally)
+            if (FREEZE_CONTAINERS[u.tagName.toLowerCase()] || inside) freezeLevel(u, false, target, tally, keepFlow)
         })
     }
 
-    function freezeFrame(target) {
+    function freezeFrame(target, keepFlow) {
         var root = frameRoot(target)
         var tally = { n: 0 }
-        if (root) freezeLevel(root, true, target, tally)
+        if (root) freezeLevel(root, true, target, tally, keepFlow)
         if (frSelIdx != null && frSelIdx in frEdits) get('frStyle').value = frEdits[frSelIdx]
         return tally.n
     }
 
     // Layout mode: before changing anything on the picked element, pin its group
-    function ensureFrozen(decls, cs) {
+    // (keepFlow: leave the picked element itself in the flow - used for image sizing)
+    function ensureFrozen(decls, cs, keepFlow) {
         if (frMode !== 'layout' || isAbsolute(decls, cs)) return ''
-        var n = get('frLock').checked ? freezeFrame(frSelEl) : 0
+        var n = get('frLock').checked ? freezeFrame(frSelEl, keepFlow) : 0
         return n ? 'Pinned ' + n + ' element' + (n === 1 ? '' : 's') + ' in place so nothing jumps.' : ''
     }
 
@@ -1101,6 +1111,15 @@
         if (fontBox.ownerDocument.activeElement !== fontBox) {
             fontBox.value = live ? fmtPx(curFontSize(parseDecls(get('frStyle').value), cs)) : ''
         }
+        var t = sizeTarget()
+        ;[
+            ['frImgH', 'height'],
+            ['frImgW', 'width'],
+        ].forEach(function (b) {
+            var box = get(b[0])
+            if (box.ownerDocument.activeElement === box) return
+            box.value = t ? fmtPx(imgDim(t, b[1])) : ''
+        })
         var al = cs ? (/^(start|left)$/.test(cs.textAlign) ? 'left' : cs.textAlign) : ''
         ;[
             ['frAlLeft', 'left'],
@@ -1125,12 +1144,12 @@
 
     // Change the picked element's style with fn(decls, cs). In Position mode the first change
     // pins the rest of the frame (a different font size changes how tall a line is).
-    function editDecls(fn) {
+    function editDecls(fn, keepFlow) {
         if (frSelIdx == null || !frSelEl) return frStatus('Pick an element first.')
         pushUndo()
         var cs = win.getComputedStyle(frSelEl)
         var before = serializeDecls(parseDecls(get('frStyle').value))
-        var note = ensureFrozen(parseDecls(get('frStyle').value), cs)
+        var note = ensureFrozen(parseDecls(get('frStyle').value), cs, keepFlow)
         var decls = parseDecls(get('frStyle').value)
         fn(decls, cs)
         var after = serializeDecls(decls)
@@ -1152,6 +1171,48 @@
         editDecls(function (decls) {
             setDecl(decls, 'text-align', a)
         })
+    }
+
+    // ----- Image size -----
+    // The element whose height / width the Image boxes change: the picked <img> or
+    // <image-wrapper>, or the one image inside a picked <line> that holds nothing else
+    function sizeTarget() {
+        if (frSelIdx == null || !frSelEl) return null
+        var node = frNodes[frSelIdx]
+        if (node.name === 'img' || node.name === 'image-wrapper') return { idx: frSelIdx, el: frSelEl }
+        if (node.name !== 'line' || /\S/.test(node.text)) return null
+        var kids = frNodes.filter(function (n) {
+            return n.parent === node && (n.name === 'img' || n.name === 'image-wrapper')
+        })
+        var el = kids.length === 1 && frSelEl.querySelector(kids[0].name)
+        return el ? { idx: frNodes.indexOf(kids[0]), el: el } : null
+    }
+
+    // Current height / width: the style box if it has one, then an <img height="80"> attribute,
+    // then however big it is on the banner
+    function imgDim(t, prop) {
+        var node = frNodes[t.idx]
+        var d = findDecl(parseDecls(t.idx in frEdits ? frEdits[t.idx] : styleOf(node)), prop)
+        var v = d ? pxOf(d[1]) : null
+        if (v != null) return v
+        var attr = new RegExp('\\s' + prop + '\\s*=\\s*["\']?(\\d+(?:\\.\\d+)?)').exec(node.tag)
+        if (attr) return parseFloat(attr[1])
+        return prop === 'height' ? t.el.offsetHeight : t.el.offsetWidth
+    }
+
+    function setImgDim(prop, value) {
+        var t = sizeTarget()
+        if (!t) return frStatus('Pick an image (or the line that only holds one) first.')
+        if (t.idx !== frSelIdx) select(t.el) // work on the image itself from here
+        editDecls(function (decls) {
+            setDecl(decls, prop, fmtPx(Math.max(1, value)) + 'px')
+        }, true)
+    }
+
+    function bumpImg(delta) {
+        var t = sizeTarget()
+        if (!t) return frStatus('Pick an image (or the line that only holds one) first.')
+        setImgDim('height', imgDim(t, 'height') + delta)
     }
 
     // ----- Text and line breaks -----
@@ -1381,7 +1442,16 @@
         frNodes.forEach(function (n, idx) {
             if (inText(n.start, n.end)) return // its text was rewritten
             if (idx in frEdits) {
-                add(n.start, n.end, withStyle(n.tag, serializeDecls(parseDecls(frEdits[idx]))))
+                var tag = n.tag
+                // height / width now live in the style, so an old height="80" attribute would only disagree
+                if (n.name === 'img') {
+                    parseDecls(frEdits[idx]).forEach(function (d) {
+                        if (d[0] === 'height' || d[0] === 'width') {
+                            tag = tag.replace(new RegExp('\\s' + d[0] + '\\s*=\\s*("[^"]*"|\'[^\']*\'|[^\\s>/]+)', 'i'), '')
+                        }
+                    })
+                }
+                add(n.start, n.end, withStyle(tag, serializeDecls(parseDecls(frEdits[idx]))))
             } else if (tidy && STYLE_ATTR.test(n.tag)) {
                 var clean = serializeDecls(parseDecls(styleOf(n)))
                 var now = parseDecls(styleOf(n))
@@ -1576,6 +1646,25 @@
         setAlign('right')
     })
     get('frDetach').addEventListener('click', detachImage)
+    get('frImgDn').addEventListener('click', function (e) {
+        bumpImg(e.shiftKey ? -5 : -1)
+    })
+    get('frImgUp').addEventListener('click', function (e) {
+        bumpImg(e.shiftKey ? 5 : 1)
+    })
+    ;[
+        ['frImgH', 'height'],
+        ['frImgW', 'width'],
+    ].forEach(function (b) {
+        get(b[0]).addEventListener('input', function () {
+            var v = parseFloat(this.value)
+            if (!isNaN(v) && v > 0) setImgDim(b[1], v)
+        })
+        get(b[0]).addEventListener('keydown', function (e) {
+            e.stopPropagation()
+        })
+        get(b[0]).addEventListener('blur', refreshXY)
+    })
 
     get('frText').addEventListener('focus', function () {
         pushUndo()
@@ -1856,7 +1945,7 @@
         ;[window, win, panelWin].forEach(function (w) {
             delete w.__overlayToolV3
         })
-        console.log('OverlayToolV3.6.0 closed')
+        console.log('OverlayToolV3.6.1 closed')
     }
 
     var api = { destroy: destroy }
@@ -1865,7 +1954,7 @@
     })
 
     console.log(
-        'OverlayToolV3.6.0 loaded' +
+        'OverlayToolV3.6.1 loaded' +
             (inBanner ? '' : ' - comp in banner iframe, panel in outer page')
     )
     console.log(
