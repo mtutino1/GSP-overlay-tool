@@ -1,5 +1,5 @@
 // ============================================
-// OverlayToolV3.6.1
+// OverlayToolV3.7.0
 // ============================================
 // Paste into browser console while previewing a banner.
 //
@@ -294,6 +294,19 @@
     }
 
     // ---------- Comp controls ----------
+    // Fit the comp to the banner: width = banner width, so a 1x, 2x or 3x export all line up
+    function fitComp() {
+        var b = doc.getElementById('banner') || doc.querySelector('.frame')
+        if (!b || !img.naturalWidth) return
+        var r = b.getBoundingClientRect()
+        if (!r.width) return
+        img.style.width = r.width + 'px'
+        img.style.height = 'auto'
+        img.style.left = r.left + 'px'
+        img.style.top = r.top + 'px'
+    }
+    img.addEventListener('load', fitComp)
+    win.addEventListener('resize', fitComp)
     function loadImageFile(file) {
         if (!file || !/^image\//.test(file.type)) return false
         var reader = new FileReader()
@@ -1945,7 +1958,7 @@
         ;[window, win, panelWin].forEach(function (w) {
             delete w.__overlayToolV3
         })
-        console.log('OverlayToolV3.6.1 closed')
+        console.log('OverlayToolV3.7.0 closed')
     }
 
     var api = { destroy: destroy }
@@ -1954,7 +1967,7 @@
     })
 
     console.log(
-        'OverlayToolV3.6.1 loaded' +
+        'OverlayToolV3.7.0 loaded' +
             (inBanner ? '' : ' - comp in banner iframe, panel in outer page')
     )
     console.log(

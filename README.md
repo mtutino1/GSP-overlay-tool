@@ -7,13 +7,13 @@ Browser tool for building and QA'ing HTML banners in Innovid: overlay a design c
 **Console** – paste on the banner preview page:
 
 ```
-(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.6.1/overlay-tool.js';document.body.appendChild(s)})()
+(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.7.0/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 **Bookmarklet** – create a bookmark with this as the URL:
 
 ```
-javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.6.1/overlay-tool.js';document.body.appendChild(s)})()
+javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.7.0/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 If the preview site blocks outside scripts, paste the contents of `overlay-tool.js` into the console instead.
@@ -24,7 +24,7 @@ If the preview site blocks outside scripts, paste the contents of `overlay-tool.
 
 ## Using it
 
-- **Comp:** choose an image, then set the opacity and show/hide it. It's pinned to the banner's top-left and is click-through.
+- **Comp:** choose (or drop / paste) an image, then set the opacity and show/hide it. It is stretched to the banner width automatically, so a 1x, 2x or 3x export of the comp all line up, and pinned to the banner's top-left. Click-through.
 - **Inspect thru link:** lets Inspect pass through the full-banner `#catch-all` clickthrough link.
 - **Timeline:** scrub, step ⏪ / ⏩ 0.5s, and play/pause.
 - **Layout Mode / Sheen Debug / Design Rules:** toggle the banner's own debug classes.
@@ -59,5 +59,5 @@ Copy before closing the tool or reloading the preview: moves you haven't copied 
 ## Releasing a new version
 
 1. Update `overlay-tool.js` and push.
-2. Tag it, e.g. `git tag v3.6.1 && git push origin v3.6.1` (or create a release on GitHub with a new tag).
+2. Tag it, e.g. `git tag v3.7.0 && git push origin v3.7.0` (or create a release on GitHub with a new tag).
 3. Change the `@v…` version to the new tag in the loader and bookmarklet above.
