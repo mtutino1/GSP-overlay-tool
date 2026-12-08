@@ -7,13 +7,13 @@ Browser tool for building and QA'ing HTML banners in Innovid: overlay a design c
 **Console** – paste on the banner preview page:
 
 ```
-(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.5.1/overlay-tool.js';document.body.appendChild(s)})()
+(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.6.0/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 **Bookmarklet** – create a bookmark with this as the URL:
 
 ```
-javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.5.1/overlay-tool.js';document.body.appendChild(s)})()
+javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.6.0/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 If the preview site blocks outside scripts, paste the contents of `overlay-tool.js` into the console instead.
@@ -35,12 +35,17 @@ If the preview site blocks outside scripts, paste the contents of `overlay-tool.
 1. Paste the frame's Contents variable (e.g. `frame4Contents`) into the box.
 2. Scrub to that frame, click **Pick**, then click an element on the banner (Esc cancels). **Parent ↑** selects the element around it.
 3. Choose a mode:
-   - **Tweak** (default) - small moves, written as `margin-left` / `margin-top`. Starts from the element's current margins, so nothing jumps. Margins push the elements after it along too. On inline elements (e.g. `<span>`) `margin-top` does nothing - the tool tells you.
-   - **Layout** - big moves. The first move makes the element `position:absolute` with `left` / `top` set to where it already sits, margins folded in, and its `width` locked so text doesn't re-wrap. The elements around it close up the space it left.
-4. Move it: drag it on the banner, use the ← ↑ ↓ → buttons or arrow keys (Shift = 10px), type in the **X / Y** boxes, or edit the style box directly. Alt/Option + ↑ / ↓ on a number in the style box nudges it (decimals step by 0.01, e.g. `scale:1.14`).
-5. **Copy for Innovid** copies the frame with your changes written in as inline `style=""` attributes. Paste it back into the same Contents variable.
+   - **Position** (default) - `position:absolute` with `left` / `top`. `<offer>` and `<rtb>` stack their lines, so taking one out used to make the rest slide into the gap. Now the first move **pins every other line in the frame where it sits** (just `position:absolute;left;top`), so only what you move moves. Untick **Pin the rest when I move one** to move a single element. Elements inside a line that has loose text (e.g. an `<img>` in a legal line) aren't pinned - use **Detach image**.
+   - **Nudge** - small moves, written as `margin-left` / `margin-top`. Margins push the elements after it along too. On inline elements (e.g. `<span>`) `margin-top` does nothing - the tool tells you.
+4. Move it: drag it on the banner, use the ← ↑ ↓ → buttons or arrow keys (Shift = 10px), type in the **X / Y** boxes, or edit the style box directly. Alt/Option + ↑ / ↓ on a number in the style box nudges it (decimals step by 0.01, e.g. `scale:1.14`). **Undo** (or Ctrl+Z) steps back one move; **Undo all** throws everything away.
+5. **Size − / +** changes `font-size` (Shift = 0.5px); **Left / Center / Right** sets `text-align`.
+6. **Text box:** edit the picked element's text. Put `<br>` where a line should break. The banner previews it (approximately - the template may split the text).
+7. **Detach image:** an `<img>` that shares a `<line>` with text moves with that text. This puts the image in a `<line>` of its own, in the same spot, so it moves independently.
+8. **Copy for Innovid** copies the frame with your changes written in as inline `style=""` attributes. Paste it back into the same Contents variable. With **Tidy on copy** (on by default) it also closes tags that were left open (a missing `</big-price>` or `</rtb>`) and drops repeated style properties.
 
 Nothing else in the markup changes: bare attributes like `sheen bold`, spacing, and `<script>` blocks stay exactly as typed.
+
+**Frames with unclosed tags** (the browser forgives them, but they scramble tag matching): the tool reads an unclosed tag as closed where its parent closes, and tells you how many it found when you paste.
 
 Copy before closing the tool or reloading the preview: moves you haven't copied are lost. As a backup, closing the tool prints the frame with your moves to the console.
 
@@ -53,5 +58,5 @@ Copy before closing the tool or reloading the preview: moves you haven't copied 
 ## Releasing a new version
 
 1. Update `overlay-tool.js` and push.
-2. Tag it, e.g. `git tag v3.5.1 && git push origin v3.5.1` (or create a release on GitHub with a new tag).
+2. Tag it, e.g. `git tag v3.6.0 && git push origin v3.6.0` (or create a release on GitHub with a new tag).
 3. Change the `@v…` version to the new tag in the loader and bookmarklet above.

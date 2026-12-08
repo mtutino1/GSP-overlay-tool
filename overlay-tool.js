@@ -1,5 +1,5 @@
 // ============================================
-// OverlayToolV3.5.1
+// OverlayToolV3.6.0
 // ============================================
 // Paste into browser console while previewing a banner.
 //
@@ -14,17 +14,22 @@
 //   full-banner #catch-all clickthrough link, so you can see the real elements
 // - Closing the tool resumes playback
 //
-// FRAME EDITOR (new in 3.3, Tweak / Layout in 3.5) - the main way to position things
+// FRAME EDITOR (3.3; Position / Nudge, pinning, text controls in 3.6) - the main way to position things
 // - Paste the frame's Contents variable (e.g. frame4Contents) into the box
 // - "Pick", then click an element on the banner (Esc cancels)
-// - Tweak (default) = small moves, written as margin-left / margin-top
-// - Layout = big moves: the first move makes the element position:absolute, with
-//   left / top set to where it already sits and its width locked
+// - Position (default) = position:absolute + left / top. The first move pins EVERY
+//   other line in the frame where it sits (left / top only), so nothing slides into the
+//   gap. Untick "Pin the rest" to move just the one element
+// - Nudge = small moves, written as margin-left / margin-top (things after it shift)
+// - Size − / + and Left / Center / Right write font-size and text-align
+// - Text box: edit the picked element's text, put <br> where a line should break
+// - "Detach image" puts an <img> that shares a line with text into a line of its own
 // - Move it by dragging it on the banner, with the ← ↑ ↓ → buttons or arrow keys
-//   (Shift = 10px), with the X / Y boxes, or by typing in its style box
+//   (Shift = 10px), with the X / Y boxes, or by typing in its style box. Ctrl+Z undoes
 // - "Copy for Innovid" copies the frame with your changes written in as inline
 //   style="" attributes - the same format as hand-written frames. Paste it back into
-//   the same Contents variable. Nothing else in the markup is changed
+//   the same Contents variable. "Tidy on copy" (on by default) also closes tags that
+//   were left open and drops repeated style properties. Nothing else is changed
 // - Copy before closing or reloading: uncopied moves are lost
 //   (closing the tool prints the frame to the console as a backup)
 //
@@ -205,10 +210,11 @@
                     </div>
                     <div data-el="frSel" style="margin:4px 0;color:#9fe8c8;word-break:break-word;">Nothing picked</div>
                     <div style="display:flex;gap:4px;">
-                        <button data-el="frModeTweak" title="Small moves: margin-left / margin-top" style="${tlBtn}">Tweak</button>
-                        <button data-el="frModeLayout" title="Big moves: position:absolute + left / top" style="${tlBtn}">Layout</button>
+                        <button data-el="frModeLayout" title="Position: position:absolute + left / top" style="${tlBtn}">Position</button>
+                        <button data-el="frModeTweak" title="Nudge: margin-left / margin-top" style="${tlBtn}">Nudge</button>
                     </div>
                     <div data-el="frModeNote" style="color:#aaa;margin:3px 0 4px;"></div>
+                    <label style="${row}" title="The first move pins every other line in the frame where it is, so nothing slides into the gap"><input data-el="frLock" type="checkbox" checked> Pin the rest when I move one</label>
                     <div style="display:flex;gap:4px;">
                         <button data-el="frL" title="Left (Shift: 10px)" style="${tlBtn}">←</button>
                         <button data-el="frU" title="Up (Shift: 10px)" style="${tlBtn}">↑</button>
@@ -219,11 +225,30 @@
                         X <input data-el="frX" type="number" step="1" style="${numIn}">
                         Y <input data-el="frY" type="number" step="1" style="${numIn}">
                     </div>
+                    <div style="display:flex;gap:4px;align-items:center;margin-top:4px;">
+                        Size
+                        <button data-el="frFontDn" title="Smaller (Shift: 0.5px)" style="${tlBtn}">−</button>
+                        <input data-el="frFont" type="number" step="0.5" style="${numIn}">
+                        <button data-el="frFontUp" title="Bigger (Shift: 0.5px)" style="${tlBtn}">+</button>
+                    </div>
+                    <div style="display:flex;gap:4px;align-items:center;margin-top:4px;">
+                        Align
+                        <button data-el="frAlLeft" title="text-align: left" style="${tlBtn}">Left</button>
+                        <button data-el="frAlCenter" title="text-align: center" style="${tlBtn}">Center</button>
+                        <button data-el="frAlRight" title="text-align: right" style="${tlBtn}">Right</button>
+                    </div>
+                    <div style="${hint}">Text - put &lt;br&gt; where a line should break:</div>
+                    <textarea data-el="frText" spellcheck="false" placeholder="text of the picked element" style="${frStyleArea}color:#fff;"></textarea>
                     <textarea data-el="frStyle" spellcheck="false" placeholder="style of the picked element" style="${frStyleArea}"></textarea>
+                    <div style="display:flex;gap:4px;">
+                        <button data-el="frDetach" title="Put the picked image in a line of its own, so it stops moving with the text" style="${tlBtn}">Detach image</button>
+                        <button data-el="frStep" title="Undo the last move (Ctrl+Z)" style="${tlBtn}">Undo</button>
+                    </div>
                     <div style="${hint}">3. Paste the result back into Innovid:</div>
+                    <label style="${row}" title="Closes tags that were left open, and drops repeated style properties"><input data-el="frTidy" type="checkbox" checked> Tidy on copy</label>
                     <div style="display:flex;gap:4px;">
                         <button data-el="frCopy" title="Copy the frame with your changes" style="${tlBtn}font-weight:bold;">Copy for Innovid</button>
-                        <button data-el="frUndo" title="Throw away all nudges since the last paste" style="${tlBtn}">Undo all</button>
+                        <button data-el="frUndo" title="Throw away all changes since the last paste" style="${tlBtn}">Undo all</button>
                     </div>
                     <div data-el="frStatus" style="color:#fc6;margin-top:4px;"></div>
                 </div>
@@ -403,10 +428,19 @@
     var frEdits = {} // source tag index -> style text being edited
     var frSelIdx = null // source tag index of the picked element
     var frSelEl = null // the picked element on the banner
+    var frSelTwins = [] // ...and the banner's copies of it (the template may draw one for the sheen)
     var frHoverEl = null
     var frPicking = false
     var frRaf = 0
-    var frMode = 'tweak' // 'tweak' = margins, 'layout' = position:absolute + left/top
+    var frMode = 'layout' // 'layout' = position:absolute + left/top, 'tweak' = margin-left / margin-top
+    var frTextEdits = {} // source tag index -> new inner markup (line breaks / text)
+    var frTextOrig = {} // source tag index -> [{el, html}] what the banner had, to undo the preview
+    var frHistory = [] // snapshots for step-by-step undo
+    var FREEZE_UNITS = {
+        line: 1, copy: 1, 'image-wrapper': 1, eyebrow: 1, cta: 1, 'big-price': 1, img: 1,
+        div: 1, extra: 1, panel: 1, column: 1, row: 1, 'offer-lockup': 1,
+    }
+    var FREEZE_CONTAINERS = { copy: 1, panel: 1, column: 1, row: 1 } // their children are a group of their own
     var frDirty = false // moves made since the last Copy
     var frDrag = null
     var frBlockClick = false
@@ -441,7 +475,11 @@
         get('frStatus').textContent = msg || ''
     }
 
-    // Find every opening tag in the markup, with its position and its text content
+    // Find every opening tag in the markup: its position, its closing tag (closeStart / closeEnd,
+    // null for void tags), its parent and its text content. A tag that was never closed
+    // (implicit: true) is treated as closed where its parent closes - the way the browser reads
+    // it - so one forgotten </big-price> no longer scrambles every tag after it.
+    // inserts = the closing tags that "Tidy" would add.
     function parseFrame(src) {
         var re = /<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g
         var nodes = []
@@ -451,25 +489,49 @@
         function addText(t) {
             for (var i = 0; i < stack.length; i++) stack[i].text += t
         }
+        nodes.inserts = []
         while ((m = re.exec(src))) {
             addText(src.slice(last, m.index).replace(/<!--[\s\S]*?-->/g, ''))
             last = re.lastIndex
             var name = m[2].toLowerCase()
             if (m[1]) {
-                // closing tag: pop back to its opener
+                // closing tag: pop back to its opener, closing anything left open on the way
                 for (var j = stack.length - 1; j >= 0; j--) {
                     if (stack[j].name === name) {
+                        for (var k = stack.length - 1; k > j; k--) {
+                            stack[k].closeStart = stack[k].closeEnd = m.index
+                            stack[k].implicit = true
+                            nodes.inserts.push({ pos: m.index, text: '</' + stack[k].name + '>' })
+                        }
+                        stack[j].closeStart = m.index
+                        stack[j].closeEnd = re.lastIndex
                         stack.length = j
                         break
                     }
                 }
                 continue
             }
-            var node = { name: name, start: m.index, end: re.lastIndex, tag: m[0], text: '' }
+            var node = {
+                name: name,
+                start: m.index,
+                end: re.lastIndex,
+                tag: m[0],
+                text: '',
+                closeStart: null,
+                closeEnd: null,
+                implicit: false,
+                parent: stack.length ? stack[stack.length - 1] : null,
+            }
             nodes.push(node)
             if (!m[4] && !VOID_TAGS[name]) stack.push(node)
         }
         addText(src.slice(last))
+        var tail = src.replace(/\s+$/, '').length
+        for (var s = stack.length - 1; s >= 0; s--) {
+            stack[s].closeStart = stack[s].closeEnd = tail
+            stack[s].implicit = true
+            nodes.inserts.push({ pos: tail, text: '</' + stack[s].name + '>' })
+        }
         nodes.forEach(function (n) {
             n.text = norm(n.text)
         })
@@ -514,8 +576,27 @@
             })
     }
 
+    // Only what we write: repeated properties collapse to the last one (that's the one that
+    // wins in the browser anyway), and position / left / top come first, the way you write them
+    var LEAD = ['position', 'left', 'top']
     function serializeDecls(decls) {
-        return decls
+        var seen = {}
+        var out = []
+        for (var i = decls.length - 1; i >= 0; i--) {
+            if (seen[decls[i][0]]) continue
+            seen[decls[i][0]] = 1
+            out.unshift(decls[i])
+        }
+        var lead = []
+        LEAD.forEach(function (p) {
+            out = out.filter(function (d) {
+                if (d[0] !== p) return true
+                lead.push(d)
+                return false
+            })
+        })
+        return lead
+            .concat(out)
             .map(function (d) {
                 return d[0] + ':' + d[1] + ';'
             })
@@ -657,11 +738,14 @@
         }
         frSelIdx = frNodes.indexOf(node)
         frSelEl = el
-        twinsOf(el).forEach(function (t) {
+        frSelTwins = twinsOf(el)
+        frSelTwins.forEach(function (t) {
             t.setAttribute('data-ot', frSelIdx)
         })
         get('frSel').textContent = describe(node)
         get('frStyle').value = frSelIdx in frEdits ? frEdits[frSelIdx] : styleOf(node)
+        get('frText').value = textOf(frSelIdx)
+        get('frText').disabled = node.closeStart == null
         frStatus('')
         refreshXY()
         panel.focus() // so the arrow keys nudge right away
@@ -726,11 +810,11 @@
     var MODES = {
         tweak: {
             props: ['margin-left', 'margin-top'],
-            note: 'Small moves: margin-left / margin-top',
+            note: 'Nudge: margin-left / margin-top. Things around it may shift.',
         },
         layout: {
             props: ['left', 'top'],
-            note: 'Big moves: the first move sets position:absolute + left / top and locks the width. Things around it may shift.',
+            note: 'Position: position:absolute + left / top. The first move pins the rest of the frame in place.',
         },
     }
 
@@ -765,38 +849,141 @@
         })
     }
 
-    // Take the element out of the flow without it jumping: left/top = where it sits now
-    // (margins folded in), width locked so its text doesn't re-wrap. Returns a status note.
-    function makeAbsolute(decls, cs) {
-        var el = frSelEl
-        var x = el.offsetLeft // ignores GSAP transforms, which is what we want
-        var y = el.offsetTop
-        var w = parseFloat(cs.width) // "auto" (NaN) for inline elements
-        if (isNaN(w)) {
-            w = el.offsetWidth
-            if (cs.boxSizing !== 'border-box') {
-                ;['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].forEach(function (p) {
-                    w -= parseFloat(cs[p]) || 0
-                })
+    // The box an absolute element's left / top are measured from
+    function containingBlockOf(el) {
+        for (var p = el.parentElement; p && p !== doc.documentElement; p = p.parentElement) {
+            var c = win.getComputedStyle(p)
+            if (
+                c.position !== 'static' ||
+                (c.transform && c.transform !== 'none') ||
+                (c.filter && c.filter !== 'none') ||
+                (c.perspective && c.perspective !== 'none')
+            ) {
+                return p
             }
         }
-        setDecl(decls, 'position', 'absolute')
-        setDecl(decls, 'left', x + 'px')
-        setDecl(decls, 'top', y + 'px')
-        if (parseFloat(cs.marginLeft)) setDecl(decls, 'margin-left', '0px')
-        if (parseFloat(cs.marginTop)) setDecl(decls, 'margin-top', '0px')
-        if (!findDecl(decls, 'width') && w > 0) setDecl(decls, 'width', Math.ceil(w) + 'px')
+        return doc.body
+    }
 
-        var note = 'Now position:absolute - things around it may shift.'
-        var root = frameRoot(el)
-        var op = el.offsetParent
-        if (root && op && !root.contains(op)) {
-            note +=
-                ' Heads up: left/top are measured from <' +
-                op.tagName.toLowerCase() +
-                '>, outside the frame wrapper.'
+    // The left / top that would keep el exactly where it is now. Its own margins are left out,
+    // because they stay in the style and still apply.
+    function currentSpot(el, cs) {
+        var cb = containingBlockOf(el)
+        var x
+        var y
+        if (cb === el.offsetParent) {
+            x = el.offsetLeft // ignores GSAP transforms, which is what we want
+            y = el.offsetTop
+        } else {
+            var r = el.getBoundingClientRect()
+            var b = cb.getBoundingClientRect()
+            var s = cb.offsetWidth ? b.width / cb.offsetWidth : 1
+            x = (r.left - b.left) / s - cb.clientLeft
+            y = (r.top - b.top) / s - cb.clientTop
         }
-        return note
+        return [x - (parseFloat(cs.marginLeft) || 0), y - (parseFloat(cs.marginTop) || 0)]
+    }
+
+    // Text that can wrap needs its width pinned once it's absolute, or it would re-wrap.
+    // Everything on one line (white-space:nowrap, what <line> uses) doesn't need it.
+    function pinWidth(decls, el, cs) {
+        if (/nowrap|pre/.test(cs.whiteSpace) || findDecl(decls, 'width') || !ownText(el)) return
+        var w = el.offsetWidth
+        if (cs.boxSizing !== 'border-box') {
+            ;['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].forEach(function (p) {
+                w -= parseFloat(cs[p]) || 0
+            })
+        }
+        if (w > 0) setDecl(decls, 'width', Math.ceil(w) + 'px')
+    }
+
+    function ownText(el) {
+        for (var n = el.firstChild; n; n = n.nextSibling) {
+            if (n.nodeType === 3 && /\S/.test(n.nodeValue)) return true
+        }
+        return false
+    }
+
+    // Take the picked element out of the flow without it jumping: left/top = where it sits now.
+    function makeAbsolute(decls, cs) {
+        var el = frSelEl
+        var spot = currentSpot(el, cs)
+        setDecl(decls, 'position', 'absolute')
+        setDecl(decls, 'left', Math.round(spot[0]) + 'px')
+        setDecl(decls, 'top', Math.round(spot[1]) + 'px')
+        pinWidth(decls, el, cs)
+        if (findDecl(decls, 'right')) setDecl(decls, 'right', 'auto')
+        if (findDecl(decls, 'bottom')) setDecl(decls, 'bottom', 'auto')
+        return 'Now position:absolute.'
+    }
+
+    // ----- Freeze: why things used to jump -----
+    // <offer> and <rtb> stack their lines. Take one line out of that stack and every other
+    // line slides into the gap. So the first time anything gets positioned, everything else in
+    // its group is pinned where it sits (left / top only), and nothing moves unless you move it.
+    // Children whose parent holds loose text (e.g. an <img> inside a legal line) are left alone.
+    function unitsIn(parent, isRoot, out, seen) {
+        out = out || []
+        seen = seen || {}
+        if (!isRoot && ownText(parent)) return out
+        Array.prototype.forEach.call(parent.children, function (c) {
+            var node = mapToSource(c)
+            if (!node) {
+                // something the banner added around the pasted tags: look inside it
+                if (c.children.length && !/^(script|style)$/i.test(c.tagName)) unitsIn(c, true, out, seen)
+                return
+            }
+            var idx = frNodes.indexOf(node)
+            if (seen[idx] || !FREEZE_UNITS[c.tagName.toLowerCase()]) return
+            seen[idx] = 1
+            var cs = win.getComputedStyle(c)
+            if (cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed') return
+            out.push(c)
+        })
+        return out
+    }
+
+    function freezeLevel(parent, isRoot, target, tally) {
+        var units = unitsIn(parent, isRoot)
+        // measure everything first: pinning one line would move the ones after it
+        var spots = units.map(function (u) {
+            return currentSpot(u, win.getComputedStyle(u))
+        })
+        units.forEach(function (u, i) {
+            var idx = frNodes.indexOf(mapToSource(u))
+            twinsOf(u).forEach(function (t) {
+                t.setAttribute('data-ot', idx) // the preview finds its elements by this mark
+            })
+            var decls = parseDecls(idx in frEdits ? frEdits[idx] : styleOf(frNodes[idx]))
+            setDecl(decls, 'position', 'absolute')
+            setDecl(decls, 'left', Math.round(spots[i][0]) + 'px')
+            setDecl(decls, 'top', Math.round(spots[i][1]) + 'px')
+            pinWidth(decls, u, win.getComputedStyle(u))
+            if (findDecl(decls, 'right')) setDecl(decls, 'right', 'auto')
+            if (findDecl(decls, 'bottom')) setDecl(decls, 'bottom', 'auto')
+            frEdits[idx] = serializeDecls(decls)
+            tally.n++
+        })
+        if (units.length) applyFrameEdits() // so the next level is measured in its final surroundings
+        units.forEach(function (u) {
+            var inside = target && u !== target && u.contains(target)
+            if (FREEZE_CONTAINERS[u.tagName.toLowerCase()] || inside) freezeLevel(u, false, target, tally)
+        })
+    }
+
+    function freezeFrame(target) {
+        var root = frameRoot(target)
+        var tally = { n: 0 }
+        if (root) freezeLevel(root, true, target, tally)
+        if (frSelIdx != null && frSelIdx in frEdits) get('frStyle').value = frEdits[frSelIdx]
+        return tally.n
+    }
+
+    // Layout mode: before changing anything on the picked element, pin its group
+    function ensureFrozen(decls, cs) {
+        if (frMode !== 'layout' || isAbsolute(decls, cs)) return ''
+        var n = get('frLock').checked ? freezeFrame(frSelEl) : 0
+        return n ? 'Pinned ' + n + ' element' + (n === 1 ? '' : 's') + ' in place so nothing jumps.' : ''
     }
 
     // Move the picked element. fn gets the current [x, y] and returns the new [x, y].
@@ -805,11 +992,13 @@
             frStatus('Pick an element first.')
             return
         }
-        var decls = parseDecls(get('frStyle').value)
-        var before = serializeDecls(decls)
+        if (!frDrag) pushUndo() // a drag is one undo step, pushed when it starts
+        var before = serializeDecls(parseDecls(get('frStyle').value))
         var cs = win.getComputedStyle(frSelEl)
-        var note = ''
-        if (frMode === 'layout' && !isAbsolute(decls, cs)) note = makeAbsolute(decls, cs)
+        var note = ensureFrozen(parseDecls(get('frStyle').value), cs)
+        var decls = parseDecls(get('frStyle').value) // the pinning may have changed it
+        if (frMode === 'layout' && !isAbsolute(decls, cs)) note += ' ' + makeAbsolute(decls, cs)
+        if (frMode === 'layout') reanchor(decls, frSelEl, cs)
         var props = MODES[frMode].props
         var cur = readXY(decls, cs)
         if (cur[0] == null || cur[1] == null) {
@@ -819,23 +1008,66 @@
         var next = fn(cur)
         props.forEach(function (p, i) {
             if (next[i] === cur[i] || isNaN(next[i])) return
-            // An element the CSS anchors with right / bottom would stretch once we add
-            // left / top too, so release the other side the first time we take over
-            var other = OPPOSITE[p]
-            if (other && !findDecl(decls, p) && !findDecl(decls, other)) setDecl(decls, other, 'auto')
             setDecl(decls, p, Math.round(next[i]) + 'px')
         })
         if (frMode === 'tweak' && next[1] !== cur[1] && cs.display === 'inline') {
-            note = "margin-top doesn't move inline elements. Use Layout, or add display:inline-block in the style box."
+            note = "margin-top doesn't move inline elements. Use Position, or add display:inline-block in the style box."
         }
         var after = serializeDecls(decls)
         if (after !== before) {
             get('frStyle').value = after
             onStyleInput()
         }
-        frStatus(note)
+        frStatus(note.trim())
     }
-    var OPPOSITE = { left: 'right', top: 'bottom' }
+
+    // An element anchored with right / bottom would stretch once left / top are added, so
+    // switch it over to left / top at the same spot (and drop the old side)
+    function reanchor(decls, el, cs) {
+        if (!isAbsolute(decls, cs)) return
+        var spot = null
+        ;[
+            ['left', 'right', 0],
+            ['top', 'bottom', 1],
+        ].forEach(function (a) {
+            if (findDecl(decls, a[0]) || !findDecl(decls, a[1])) return
+            spot = spot || currentSpot(el, cs)
+            setDecl(decls, a[0], Math.round(spot[a[2]]) + 'px')
+            for (var i = decls.length - 1; i >= 0; i--) if (decls[i][0] === a[1]) decls.splice(i, 1)
+        })
+    }
+
+    // ----- Undo, step by step -----
+    function snapshot() {
+        return JSON.stringify({ s: frEdits, t: frTextEdits })
+    }
+    function pushUndo() {
+        var snap = snapshot()
+        if (frHistory[frHistory.length - 1] === snap) return
+        frHistory.push(snap)
+        if (frHistory.length > 200) frHistory.shift()
+    }
+    function restoreSnapshot(snap) {
+        var st = JSON.parse(snap)
+        frEdits = st.s
+        var oldText = frTextEdits
+        frTextEdits = st.t
+        Object.keys(oldText).concat(Object.keys(frTextEdits)).forEach(function (idx) {
+            previewText(idx)
+        })
+        applyFrameEdits()
+        frDirty = Object.keys(frEdits).length > 0 || Object.keys(frTextEdits).length > 0
+        if (frSelIdx != null) {
+            get('frStyle').value = frSelIdx in frEdits ? frEdits[frSelIdx] : styleOf(frNodes[frSelIdx])
+            get('frText').value = textOf(frSelIdx)
+        }
+        refreshXY()
+    }
+    function undoStep() {
+        if (!frHistory.length) return frStatus('Nothing to undo.')
+        restoreSnapshot(frHistory.pop())
+        frStatus('Undone.')
+    }
 
     function nudgeSelected(dx, dy) {
         editXY(function (c) {
@@ -862,6 +1094,171 @@
             if (box.ownerDocument.activeElement === box) return
             box.value = xy[i] == null ? '' : Math.round(xy[i])
         })
+        // font size and alignment of the picked element
+        var fontBox = get('frFont')
+        var live = frSelEl && frSelEl.isConnected
+        var cs = live ? win.getComputedStyle(frSelEl) : null
+        if (fontBox.ownerDocument.activeElement !== fontBox) {
+            fontBox.value = live ? fmtPx(curFontSize(parseDecls(get('frStyle').value), cs)) : ''
+        }
+        var al = cs ? (/^(start|left)$/.test(cs.textAlign) ? 'left' : cs.textAlign) : ''
+        ;[
+            ['frAlLeft', 'left'],
+            ['frAlCenter', 'center'],
+            ['frAlRight', 'right'],
+        ].forEach(function (b) {
+            var on = b[1] === al
+            get(b[0]).style.background = on ? '#9fe8c8' : '#ddd'
+            get(b[0]).style.fontWeight = on ? 'bold' : 'normal'
+        })
+    }
+
+    // ----- Font size and alignment -----
+    function fmtPx(v) {
+        return String(Math.round(v * 10) / 10)
+    }
+    function curFontSize(decls, cs) {
+        var d = findDecl(decls, 'font-size')
+        var v = d ? pxOf(d[1]) : null
+        return v != null ? v : parseFloat(cs.fontSize)
+    }
+
+    // Change the picked element's style with fn(decls, cs). In Position mode the first change
+    // pins the rest of the frame (a different font size changes how tall a line is).
+    function editDecls(fn) {
+        if (frSelIdx == null || !frSelEl) return frStatus('Pick an element first.')
+        pushUndo()
+        var cs = win.getComputedStyle(frSelEl)
+        var before = serializeDecls(parseDecls(get('frStyle').value))
+        var note = ensureFrozen(parseDecls(get('frStyle').value), cs)
+        var decls = parseDecls(get('frStyle').value)
+        fn(decls, cs)
+        var after = serializeDecls(decls)
+        if (after !== before) {
+            get('frStyle').value = after
+            onStyleInput()
+        }
+        frStatus(note)
+    }
+
+    function bumpFont(delta) {
+        editDecls(function (decls, cs) {
+            var v = Math.round(curFontSize(decls, cs) * 2) / 2 // 11.88px (from calc) -> 12
+            setDecl(decls, 'font-size', fmtPx(Math.max(1, v + delta)) + 'px')
+        })
+    }
+
+    function setAlign(a) {
+        editDecls(function (decls) {
+            setDecl(decls, 'text-align', a)
+        })
+    }
+
+    // ----- Text and line breaks -----
+    function innerSource(idx) {
+        var n = frNodes[idx]
+        if (!n || n.closeStart == null) return null
+        return get('frSrc').value.slice(n.end, n.closeStart)
+    }
+
+    function textOf(idx) {
+        if (idx in frTextEdits) return frTextEdits[idx]
+        var s = innerSource(idx)
+        return s == null ? '' : s.trim()
+    }
+
+    // Show the edited text on the banner (approximate: the template may have wrapped / split it),
+    // or put back what the banner had when the edit is gone
+    function previewText(idx) {
+        var saved = frTextOrig[idx]
+        if (idx in frTextEdits) {
+            if (!saved) {
+                var els = idx == frSelIdx ? frSelTwins : Array.prototype.slice.call(doc.querySelectorAll('[data-ot="' + idx + '"]'))
+                saved = frTextOrig[idx] = els.map(function (e) {
+                    var t = e.querySelector(':scope > .line-contents') || e
+                    return { el: t, html: t.innerHTML }
+                })
+            }
+            saved.forEach(function (s) {
+                s.el.innerHTML = frTextEdits[idx]
+            })
+        } else if (saved) {
+            saved.forEach(function (s) {
+                s.el.innerHTML = s.html
+            })
+            delete frTextOrig[idx]
+        }
+    }
+
+    // Write every edit into the pasted source, so a structural change (like detaching an image)
+    // starts from a clean slate. The banner's elements get the final styles directly.
+    function bakeEdits() {
+        var out = frameOutput(false)
+        Object.keys(frEdits).forEach(function (idx) {
+            Array.prototype.forEach.call(doc.querySelectorAll('[data-ot="' + idx + '"]'), function (e) {
+                var s = frEdits[idx].trim()
+                if (s) e.setAttribute('style', s)
+                else e.removeAttribute('style')
+            })
+        })
+        get('frSrc').value = out
+        setFrame(out)
+        frEdits = {}
+        frTextEdits = {}
+        frTextOrig = {}
+        frHistory = []
+        applyFrameEdits()
+    }
+
+    // Put an <img> that shares a <line> with text into a line of its own, in the same spot
+    function detachImage() {
+        if (frSelIdx == null || !frSelEl) return frStatus('Pick the image first.')
+        var node = frNodes[frSelIdx]
+        if (node.name !== 'img') return frStatus('Detach works on an <img> - pick the image.')
+        var par = node.parent
+        if (!par || par.name !== 'line') return frStatus("That image isn't inside a <line>.")
+        if (!/\S/.test(par.text)) return frStatus('That image already has a line of its own.')
+        var el = frSelEl
+        if (frMode === 'layout' && get('frLock').checked && !isAbsolute(parseDecls(get('frStyle').value), win.getComputedStyle(el))) {
+            freezeFrame(el) // pin the lines first, or the text jumps when the image leaves it
+        }
+        var rect = el.getBoundingClientRect()
+        var idxPar = frNodes.indexOf(par)
+        var lineEl = el.closest('line')
+        var oldIdx = frSelIdx
+        bakeEdits()
+        node = frNodes[oldIdx]
+        par = frNodes[idxPar]
+        var src = get('frSrc').value
+        var out =
+            src.slice(0, par.start) +
+            '<line>' + node.tag + '</line>\n' +
+            src.slice(par.start, node.start) +
+            src.slice(node.end)
+        var newLine = doc.createElement('line')
+        lineEl.parentNode.insertBefore(newLine, lineEl)
+        newLine.appendChild(el)
+        get('frSrc').value = out
+        setFrame(out)
+        clearMarks()
+        select(el)
+        // same place on screen as before: left / top inside its new line
+        var cb = containingBlockOf(el)
+        var b = cb.getBoundingClientRect()
+        var s = cb.offsetWidth ? b.width / cb.offsetWidth : 1
+        var decls = parseDecls(styleOf(frNodes[frSelIdx]))
+        ;['left', 'top', 'right', 'bottom', 'margin-left', 'margin-top'].forEach(function (p) {
+            for (var i = decls.length - 1; i >= 0; i--) if (decls[i][0] === p) decls.splice(i, 1)
+        })
+        setDecl(decls, 'position', 'absolute')
+        setDecl(decls, 'left', Math.round((rect.left - b.left) / s - cb.clientLeft) + 'px')
+        setDecl(decls, 'top', Math.round((rect.top - b.top) / s - cb.clientTop) + 'px')
+        frEdits[frSelIdx] = serializeDecls(decls)
+        frDirty = true
+        get('frStyle').value = frEdits[frSelIdx]
+        applyFrameEdits()
+        refreshXY()
+        frStatus('Image is on its own line now (earlier moves were saved into the code, so Undo starts fresh).')
     }
 
     function setMode(m) {
@@ -896,6 +1293,7 @@
         if (e.button !== 0 || !overSelected(e)) return
         stopEvent(e)
         frBlockClick = true // the click that follows mustn't fire the banner's clickthrough
+        pushUndo() // the whole drag is one undo step
         frDrag = { sx: e.clientX, sy: e.clientY, scale: dragScale(), start: null }
         try {
             e.target.setPointerCapture(e.pointerId)
@@ -935,9 +1333,15 @@
     // Listens on both the panel and the banner document; when the panel is docked inside
     // the banner a key reaches both, and the defaultPrevented check stops the second nudge.
     function arrowKey(e) {
-        if (e.defaultPrevented || frSelIdx == null || frPicking) return
+        if (e.defaultPrevented || frPicking) return
         var tag = e.target.tagName
         if (tag === 'TEXTAREA' || tag === 'INPUT' || e.target.isContentEditable) return
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+            e.preventDefault()
+            undoStep()
+            return
+        }
+        if (frSelIdx == null) return
         var k = e.shiftKey ? 10 : 1
         var moves = { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, -k], ArrowDown: [0, k] }
         if (!moves[e.key]) return
@@ -953,16 +1357,51 @@
         ['click', onDragClick],
     ]
 
-    function frameOutput() {
+    // The pasted source with every edit applied. tidy = also close tags that were left open and
+    // collapse repeated style properties. Returns the text; frameOutput.closed says how many
+    // closing tags were added.
+    function frameOutput(tidy) {
         var src = get('frSrc').value
-        Object.keys(frEdits)
-            .map(Number)
-            .sort(function (a, b) {
-                return frNodes[b].start - frNodes[a].start // last first, so positions stay valid
+        var edits = []
+        var textRanges = []
+        function add(start, end, text) {
+            edits.push({ start: start, end: end, text: text, seq: edits.length })
+        }
+        function inText(from, to) {
+            return textRanges.some(function (r) {
+                return from >= r[0] && to <= r[1] && !(from === r[1] && to === r[1])
             })
-            .forEach(function (idx) {
-                var n = frNodes[idx]
-                src = src.slice(0, n.start) + withStyle(n.tag, frEdits[idx]) + src.slice(n.end)
+        }
+        Object.keys(frTextEdits).forEach(function (idx) {
+            var n = frNodes[idx]
+            if (!n || n.closeStart == null) return
+            textRanges.push([n.end, n.closeStart])
+            add(n.end, n.closeStart, frTextEdits[idx])
+        })
+        frNodes.forEach(function (n, idx) {
+            if (inText(n.start, n.end)) return // its text was rewritten
+            if (idx in frEdits) {
+                add(n.start, n.end, withStyle(n.tag, serializeDecls(parseDecls(frEdits[idx]))))
+            } else if (tidy && STYLE_ATTR.test(n.tag)) {
+                var clean = serializeDecls(parseDecls(styleOf(n)))
+                var now = parseDecls(styleOf(n))
+                if (parseDecls(clean).length !== now.length) add(n.start, n.end, withStyle(n.tag, clean))
+            }
+        })
+        frameOutput.closed = 0
+        if (tidy) {
+            frNodes.inserts.forEach(function (ins) {
+                if (textRanges.some(function (r) { return ins.pos > r[0] && ins.pos < r[1] })) return
+                add(ins.pos, ins.pos, ins.text)
+                frameOutput.closed++
+            })
+        }
+        edits
+            .sort(function (a, b) {
+                return b.start - a.start || b.seq - a.seq // last first, so positions stay valid
+            })
+            .forEach(function (e) {
+                src = src.slice(0, e.start) + e.text + src.slice(e.end)
             })
         return src
     }
@@ -970,8 +1409,10 @@
     function resetSelection() {
         frSelIdx = null
         frSelEl = null
+        frSelTwins = []
         get('frSel').textContent = 'Nothing picked'
         get('frStyle').value = ''
+        get('frText').value = ''
         refreshXY()
     }
 
@@ -984,14 +1425,25 @@
     })
 
     get('frSrc').addEventListener('input', function () {
+        Object.keys(frTextOrig).forEach(function (idx) {
+            delete frTextEdits[idx]
+            previewText(idx) // give the banner its own text back
+        })
         setFrame(this.value)
-        var had = Object.keys(frEdits).length
+        var had = Object.keys(frEdits).length + Object.keys(frTextEdits).length
         frEdits = {}
+        frTextEdits = {}
+        frTextOrig = {}
+        frHistory = []
         clearMarks()
         applyFrameEdits()
         resetSelection()
         frDirty = false
-        frStatus(had ? 'Frame changed - uncopied moves were cleared.' : '')
+        var open = frNodes.inserts.length
+        frStatus(
+            (had ? 'Frame changed - uncopied moves were cleared. ' : '') +
+                (open ? open + ' tag' + (open === 1 ? ' is' : 's are') + ' never closed - Tidy will close them on copy.' : '')
+        )
     })
     get('frSrc').addEventListener('keydown', function (e) {
         e.stopPropagation()
@@ -1061,23 +1513,83 @@
 
     get('frCopy').addEventListener('click', function () {
         if (!frNodes.length) return frStatus("Paste the frame's Contents variable first.")
-        var out = frameOutput()
+        var out = frameOutput(get('frTidy').checked)
+        var closed = frameOutput.closed
         var ta = get('frSrc')
-        ta.value = out // the box now holds the finished frame...
-        setFrame(out) // ...and the nudges stay live (tag order is unchanged)
+        // The box now holds the finished frame. The preview edits stay live: they're the same as
+        // what's in the code now, and Undo still works. (If the text edits added or removed tags,
+        // the tag order changed, so bake everything in instead.)
+        var tagsBefore = frNodes.length
+        ta.value = out
+        setFrame(out)
+        if (frNodes.length !== tagsBefore) {
+            frEdits = {}
+            frTextEdits = {}
+            frTextOrig = {}
+            frHistory = []
+            clearMarks()
+            applyFrameEdits()
+            resetSelection()
+        }
         frDirty = false
         copyFrom(ta, this)
-        frStatus("Copied. Paste it into this frame's Contents variable in Innovid, then save.")
+        frStatus(
+            "Copied" + (closed ? " (closed " + closed + " open tag" + (closed === 1 ? '' : 's') + ')' : '') +
+                ". Paste it into this frame's Contents variable in Innovid, then save."
+        )
     })
 
     get('frUndo').addEventListener('click', function () {
-        if (!Object.keys(frEdits).length) return
-        frEdits = {}
+        if (!Object.keys(frEdits).length && !Object.keys(frTextEdits).length) return
+        pushUndo()
+        restoreSnapshot(JSON.stringify({ s: {}, t: {} }))
         frDirty = false
-        applyFrameEdits()
-        if (frSelIdx != null) get('frStyle').value = styleOf(frNodes[frSelIdx])
-        refreshXY()
-        frStatus('Moves undone.')
+        frStatus('All changes undone.')
+    })
+
+    get('frStep').addEventListener('click', undoStep)
+
+    get('frFontDn').addEventListener('click', function (e) {
+        bumpFont(e.shiftKey ? -0.5 : -1)
+    })
+    get('frFontUp').addEventListener('click', function (e) {
+        bumpFont(e.shiftKey ? 0.5 : 1)
+    })
+    get('frFont').addEventListener('input', function () {
+        var v = parseFloat(this.value)
+        if (isNaN(v) || v <= 0) return
+        editDecls(function (decls) {
+            setDecl(decls, 'font-size', fmtPx(v) + 'px')
+        })
+    })
+    get('frFont').addEventListener('keydown', function (e) {
+        e.stopPropagation()
+    })
+    get('frFont').addEventListener('blur', refreshXY)
+    get('frAlLeft').addEventListener('click', function () {
+        setAlign('left')
+    })
+    get('frAlCenter').addEventListener('click', function () {
+        setAlign('center')
+    })
+    get('frAlRight').addEventListener('click', function () {
+        setAlign('right')
+    })
+    get('frDetach').addEventListener('click', detachImage)
+
+    get('frText').addEventListener('focus', function () {
+        pushUndo()
+    })
+    get('frText').addEventListener('keydown', function (e) {
+        e.stopPropagation()
+    })
+    get('frText').addEventListener('input', function () {
+        if (frSelIdx == null) return
+        var orig = (innerSource(frSelIdx) || '').trim()
+        if (this.value.trim() === orig) delete frTextEdits[frSelIdx]
+        else frTextEdits[frSelIdx] = this.value.trim()
+        previewText(frSelIdx)
+        frDirty = true
     })
 
     function initFrameEditor() {
@@ -1085,7 +1597,7 @@
             panelWin.localStorage.removeItem(FRAME_KEY) // forget any frame 3.4 saved
         } catch (e) {}
         setFrame(get('frSrc').value)
-        setMode('tweak')
+        setMode('layout')
         DRAG_EVENTS.forEach(function (d) {
             doc.addEventListener(d[0], d[1], true)
         })
@@ -1101,6 +1613,8 @@
         doc.removeEventListener('keydown', arrowKey)
         doc.documentElement.classList.remove('ot-can-drag')
         win.cancelAnimationFrame(frRaf)
+        frTextEdits = {}
+        Object.keys(frTextOrig).forEach(previewText) // give the banner its own text back
         clearMarks()
         frameStyle.remove()
         pickStyle.remove()
@@ -1309,7 +1823,7 @@
         if (frDirty && frNodes.length) {
             try {
                 console.log(
-                    'OverlayToolV3: closed with uncopied moves. Your frame, for Innovid:\n\n' + frameOutput()
+                    'OverlayToolV3: closed with uncopied moves. Your frame, for Innovid:\n\n' + frameOutput(true)
                 )
             } catch (e) {}
         }
@@ -1342,7 +1856,7 @@
         ;[window, win, panelWin].forEach(function (w) {
             delete w.__overlayToolV3
         })
-        console.log('OverlayToolV3.5.1 closed')
+        console.log('OverlayToolV3.6.0 closed')
     }
 
     var api = { destroy: destroy }
@@ -1351,7 +1865,7 @@
     })
 
     console.log(
-        'OverlayToolV3.5.1 loaded' +
+        'OverlayToolV3.6.0 loaded' +
             (inBanner ? '' : ' - comp in banner iframe, panel in outer page')
     )
     console.log(
