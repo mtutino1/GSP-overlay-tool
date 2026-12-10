@@ -7,13 +7,13 @@ Browser tool for building and QA'ing HTML banners in Innovid: overlay a design c
 **Console** – paste on the banner preview page:
 
 ```
-(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.9.1/overlay-tool.js';document.body.appendChild(s)})()
+(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.11.0/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 **Bookmarklet** – create a bookmark with this as the URL:
 
 ```
-javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.9.1/overlay-tool.js';document.body.appendChild(s)})()
+javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.11.0/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 If the preview site blocks outside scripts, paste the contents of `overlay-tool.js` into the console instead.
@@ -63,7 +63,7 @@ The tool is one half of the Fast Start build process. The Innovid template rules
 
 ## BannerGrab (screenshots)
 
-`banner-grab.js` is a separate tool from the overlay tool: a small box (bottom-left) with a timeline (scrubber, play/pause, 0.5s steps, previous/next frame) and **Grab frame** (the banner as it looks right now) and **Grab all frames** (one image per frame, all in one `.zip`). Output is a JPG (PNG in the dropdown) at 1x, 2x or 4x (bigger sizes are scaled up from what the browser shows, unless you zoom the browser first), named with the preview's version name and the banner size. The browser asks "Allow this tab to be seen?" once per grab: click Allow. Close the Overlay Tool's comp first, or it shows in the picture.
+`banner-grab.js` is a separate tool from the overlay tool: a small box (bottom-left) with a timeline (scrubber, play/pause, previous/next frame jumps) and **Grab frame** (the banner as it looks right now) and **Grab all frames** (one image per frame, all in one `.zip`). Output is a JPG (PNG in the dropdown) at 1x, 2x or 4x (bigger sizes are scaled up from what the browser shows, unless you zoom the browser first), named with the preview's version name and the banner size. The browser asks "Allow this tab to be seen?" once per grab: click Allow. Close the Overlay Tool's comp first, or it shows in the picture.
 
 Load it the same way as the overlay tool, with the file name changed (after the release is tagged):
 
@@ -74,5 +74,5 @@ javascript:(function(){var s=document.createElement('script');s.src='https://cdn
 ## Releasing a new version
 
 1. Update `overlay-tool.js` and push.
-2. Tag it, e.g. `git tag v3.9.1 && git push origin v3.9.1` (or create a release on GitHub with a new tag).
+2. Tag it, e.g. `git tag v3.11.0 && git push origin v3.11.0` (or create a release on GitHub with a new tag).
 3. Change the `@v…` version to the new tag in the loader and bookmarklet above.

@@ -1,5 +1,5 @@
 // ============================================
-// OverlayToolV3.9.1
+// OverlayToolV3.11.0
 // ============================================
 // Paste into browser console while previewing a banner.
 //
@@ -14,9 +14,7 @@
 //   full-banner #catch-all clickthrough link, so you can see the real elements
 // - Closing the tool resumes playback
 //
-// SCREENGRAB (3.9) - "Screengrab (JPG)" saves the banner as it looks right now, at 1x
-// (the banner's own pixel size). The browser asks once per click what to share:
-// pick the banner's TAB (not a window or screen) and Share. The tool's own overlays (comp, guides, docked panel) are hidden for the shot
+// (Screengrabs moved out in 3.11: use the separate banner-grab.js tool.)
 //
 // GUIDES (3.9) - alignment aids, drawn over the banner, never written into the frame code
 // - "+ Vertical" / "+ Horizontal" add a guide; drag its square handle, or type its X / Y
@@ -189,10 +187,6 @@
             </label>
             <label style="${row}"><input data-el="show" type="checkbox" checked> Show comp</label>
             <label style="${row}" title="Lets Inspect pass through the full-banner #catch-all link"><input data-el="catchall" type="checkbox" checked> Inspect thru link</label>
-            <div style="display:flex;gap:4px;margin:5px 0;">
-                <button data-el="grab" title="Save the banner as it looks right now as a 1x JPG (the browser will ask to share this tab)" style="${tlBtn}">📷 Screengrab (JPG, 1x)</button>
-            </div>
-            <div data-el="grabStatus" style="color:#fc6;"></div>
 
             <div style="border-top:1px solid #555;margin-top:6px;padding-top:4px;">
                 <div style="display:flex;justify-content:space-between;">
@@ -2128,118 +2122,6 @@
     var guideTick = win.setInterval(layoutGuides, 500) // banner can move without an event (layout shifts)
     layoutGuides()
 
-    // ---------- Screengrab (1x JPG of the banner) ----------
-    function grabStatus(t) {
-        get('grabStatus').textContent = t || ''
-    }
-    // The banner's rectangle in panelWin's viewport (adds up iframe offsets when the banner is in an iframe)
-    function bannerRectInTop() {
-        var b = doc.getElementById('banner') || doc.querySelector('.frame')
-        if (!b) return null
-        var r = b.getBoundingClientRect()
-        var x = r.left,
-            y = r.top,
-            w = win
-        while (w !== panelWin) {
-            var fe = w.frameElement
-            if (!fe) return null
-            var fr = fe.getBoundingClientRect()
-            x += fr.left + fe.clientLeft
-            y += fr.top + fe.clientTop
-            w = w.parent
-        }
-        return { x: x, y: y, w: r.width, h: r.height, bw: b.offsetWidth || r.width, bh: b.offsetHeight || r.height }
-    }
-    function nextPaint() {
-        return new Promise(function (res) {
-            panelWin.requestAnimationFrame(function () {
-                panelWin.requestAnimationFrame(function () {
-                    setTimeout(res, 120)
-                })
-            })
-        })
-    }
-    function saveGrab() {
-        var md = panelWin.navigator.mediaDevices
-        if (!md || !md.getDisplayMedia) return grabStatus('This browser cannot take screengrabs.')
-        if (!bannerRectInTop()) return grabStatus('Could not find the banner.')
-        grabStatus("Pick the banner's TAB in the browser prompt (Chrome Tab list), then Share…")
-        var hidden = [img, guideLayer]
-        var panelWasShown = panel.style.visibility
-        var stream, video
-        var done = function () {
-            if (stream) stream.getTracks().forEach(function (t) { t.stop() })
-            if (video) video.remove()
-            hidden.forEach(function (n) { n.style.visibility = '' })
-            panel.style.visibility = panelWasShown
-        }
-        // No preferCurrentTab: from the pop-out that would offer only the pop-out itself.
-        // Leave the choice to the user and ask for tabs first (windows / screens hidden)
-        md.getDisplayMedia({
-            video: { displaySurface: 'browser' },
-            audio: false,
-            monitorTypeSurfaces: 'exclude',
-            surfaceSwitching: 'exclude',
-        })
-            .then(function (st) {
-                var surface = st.getVideoTracks()[0].getSettings().displaySurface
-                if (surface && surface !== 'browser') {
-                    st.getTracks().forEach(function (t) { t.stop() })
-                    throw new Error('Pick the banner\'s browser TAB, not a window or screen, so the banner can be cropped out.')
-                }
-                stream = st
-                video = panelDoc.createElement('video')
-                video.muted = true
-                video.srcObject = st
-                video.style.cssText = 'position:fixed;left:-99999px;top:0;'
-                panelDoc.body.appendChild(video)
-                return video.play()
-            })
-            .then(function () {
-                hidden.forEach(function (n) { n.style.visibility = 'hidden' })
-                if (panelDoc === doc) panel.style.visibility = 'hidden' // docked inside the page: keep it out of the shot
-                return nextPaint()
-            })
-            .then(function () {
-                var r = bannerRectInTop()
-                if (!r || !video.videoWidth) throw new Error('no picture')
-                var k = video.videoWidth / panelWin.innerWidth // capture pixels per CSS pixel
-                var c = panelDoc.createElement('canvas')
-                c.width = Math.round(r.bw)
-                c.height = Math.round(r.bh)
-                var g = c.getContext('2d')
-                g.fillStyle = '#fff'
-                g.fillRect(0, 0, c.width, c.height)
-                g.imageSmoothingQuality = 'high'
-                g.drawImage(video, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, c.width, c.height)
-                var name =
-                    'banner_' + c.width + 'x' + c.height + (tl ? '_t' + tl.time().toFixed(2) + 's' : '') + '.jpg'
-                done()
-                c.toBlob(
-                    function (blob) {
-                        var a = panelDoc.createElement('a')
-                        a.href = URL.createObjectURL(blob)
-                        a.download = name
-                        panelDoc.body.appendChild(a)
-                        a.click()
-                        a.remove()
-                        grabStatus('Saved ' + name + ' (' + c.width + 'x' + c.height + ')')
-                    },
-                    'image/jpeg',
-                    0.95
-                )
-            })
-            .catch(function (err) {
-                done()
-                grabStatus(
-                    err && err.name === 'NotAllowedError'
-                        ? 'Screengrab cancelled (or blocked here - allow screen sharing, or open the banner on its own page).'
-                        : 'Screengrab failed: ' + (err && err.message)
-                )
-            })
-    }
-    get('grab').addEventListener('click', saveGrab)
-
     initFrameEditor()
     applyMinimized()
     try {
@@ -2289,7 +2171,7 @@
         ;[window, win, panelWin].forEach(function (w) {
             delete w.__overlayToolV3
         })
-        console.log('OverlayToolV3.9.1 closed')
+        console.log('OverlayToolV3.11.0 closed')
     }
 
     var api = { destroy: destroy }
@@ -2298,7 +2180,7 @@
     })
 
     console.log(
-        'OverlayToolV3.9.1 loaded' +
+        'OverlayToolV3.11.0 loaded' +
             (inBanner ? '' : ' - comp in banner iframe, panel in outer page')
     )
     console.log(

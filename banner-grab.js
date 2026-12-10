@@ -1,11 +1,11 @@
 // ============================================
-// BannerGrab v1.2.0
+// BannerGrab v1.3.0
 // ============================================
 // Paste into the browser console (or load as a bookmarklet) while previewing a banner.
 // A small "BannerGrab" box appears in the bottom-left of the page.
 //
 // - Timeline (needs the banner's GSAP timeline): drag the scrubber, ▶ / ❚❚ play-pause,
-//   ⏪ / ⏩ step 0.5s, ⏮ / ⏭ jump to the previous / next frame's settled moment
+//   ⏮ / ⏭ jump to the previous / next frame's settled moment
 // - "Grab frame": saves the banner exactly as it looks right now, at 1x (the banner's own
 //   pixel size), as a JPG (or PNG). The timeline is paused at the moment you click.
 // - "Grab all frames": steps through every frame of the banner (each frame's settled moment)
@@ -29,7 +29,7 @@
 // ============================================
 
 ;(function () {
-    var VERSION = '1.2.0'
+    var VERSION = '1.3.0'
     var Z = 2147483647
     var SETTLE = 1.0 // seconds after a frame's "Rest" label that "Grab all" captures
 
@@ -203,9 +203,7 @@
         '<input data-el="scrub" type="range" min="0" max="0" step="0.01" value="0" style="width:100%;margin:0 0 3px;">' +
         '<div style="display:flex;gap:3px;">' +
         '<button data-el="pf" title="Previous frame (settled moment)" style="' + tbtn + '">⏮</button>' +
-        '<button data-el="back" title="Back 0.5s" style="' + tbtn + '">⏪</button>' +
         '<button data-el="play" title="Play / pause" style="' + tbtn + 'font-weight:bold;">▶︎</button>' +
-        '<button data-el="fwd" title="Forward 0.5s" style="' + tbtn + '">⏩</button>' +
         '<button data-el="nf" title="Next frame (settled moment)" style="' + tbtn + '">⏭</button></div>' +
         '<div data-el="tlTime" style="color:#aaa;text-align:center;margin-top:2px;">–</div></div>' +
         '<button data-el="one" style="' +
@@ -629,16 +627,6 @@
                 if (tl.time() >= tl.duration() - 0.01) tl.time(0)
                 tl.play()
             } else tl.pause()
-        })
-        function stepBy(d) {
-            tl.pause()
-            tl.time(Math.min(tl.duration(), Math.max(0, tl.time() + d)))
-        }
-        els.back.addEventListener('click', function () {
-            stepBy(-0.5)
-        })
-        els.fwd.addEventListener('click', function () {
-            stepBy(0.5)
         })
         function jumpFrame(dir) {
             var ts = frameTimes().map(function (f) {
