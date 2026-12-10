@@ -61,6 +61,16 @@ Copy before closing the tool or reloading the preview: moves you haven't copied 
 
 The tool is one half of the Fast Start build process. The Innovid template rules (sheen, `exit-time`, hover), the PSD-to-code pipeline in `tools/comp-match/`, the speed conventions and the current state of the deliverables are in [`docs/FAST_START_WORKFLOW.md`](docs/FAST_START_WORKFLOW.md).
 
+## BannerGrab (screenshots)
+
+`banner-grab.js` is a separate tool from the overlay tool: a small box (bottom-left) with **Grab frame** (the banner as it looks right now) and **Grab all frames** (one image per frame, all in one `.zip`). Output is a 1x JPG (PNG in the dropdown), named with the preview's version name and the banner size. The browser asks "Allow this tab to be seen?" once per grab: click Allow. Close the Overlay Tool's comp first, or it shows in the picture.
+
+Load it the same way as the overlay tool, with the file name changed (after the release is tagged):
+
+```
+javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@vX.Y.Z/banner-grab.js';document.body.appendChild(s)})()
+```
+
 ## Releasing a new version
 
 1. Update `overlay-tool.js` and push.
