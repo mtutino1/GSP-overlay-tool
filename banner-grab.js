@@ -1,9 +1,11 @@
 // ============================================
-// BannerGrab v1.1.0
+// BannerGrab v1.2.0
 // ============================================
 // Paste into the browser console (or load as a bookmarklet) while previewing a banner.
 // A small "BannerGrab" box appears in the bottom-left of the page.
 //
+// - Timeline (needs the banner's GSAP timeline): drag the scrubber, ▶ / ❚❚ play-pause,
+//   ⏪ / ⏩ step 0.5s, ⏮ / ⏭ jump to the previous / next frame's settled moment
 // - "Grab frame": saves the banner exactly as it looks right now, at 1x (the banner's own
 //   pixel size), as a JPG (or PNG). The timeline is paused at the moment you click.
 // - "Grab all frames": steps through every frame of the banner (each frame's settled moment)
@@ -27,7 +29,7 @@
 // ============================================
 
 ;(function () {
-    var VERSION = '1.1.0'
+    var VERSION = '1.2.0'
     var Z = 2147483647
     var SETTLE = 1.0 // seconds after a frame's "Rest" label that "Grab all" captures
 
@@ -185,16 +187,27 @@
     box.style.cssText =
         'position:fixed;left:12px;bottom:12px;z-index:' +
         Z +
-        ';width:190px;box-sizing:border-box;padding:6px 8px;border-radius:6px;' +
+        ';width:200px;box-sizing:border-box;padding:6px 8px;border-radius:6px;' +
         'background:rgba(0,0,0,0.88);color:#fff;font:11px/1.35 monospace;text-align:left;'
     var btn =
         'display:block;width:100%;box-sizing:border-box;margin:4px 0;padding:5px 0;cursor:pointer;' +
         'font:12px/1 sans-serif;background:#ddd;color:#111;border:1px solid #888;border-radius:3px;'
+    var tbtn =
+        'flex:1;padding:3px 0;cursor:pointer;font:12px/1 sans-serif;background:#ddd;color:#111;border:1px solid #888;border-radius:3px;'
     box.innerHTML =
         '<div data-el="head" style="display:flex;justify-content:space-between;cursor:move;touch-action:none;">' +
         '<b>BannerGrab ' +
         VERSION +
         '</b><button data-el="close" title="Close" style="background:none;border:0;color:#fff;cursor:pointer;font:bold 14px/1 sans-serif;padding:0 3px;">×</button></div>' +
+        '<div data-el="tlBox" style="margin:5px 0 2px;">' +
+        '<input data-el="scrub" type="range" min="0" max="0" step="0.01" value="0" style="width:100%;margin:0 0 3px;">' +
+        '<div style="display:flex;gap:3px;">' +
+        '<button data-el="pf" title="Previous frame (settled moment)" style="' + tbtn + '">⏮</button>' +
+        '<button data-el="back" title="Back 0.5s" style="' + tbtn + '">⏪</button>' +
+        '<button data-el="play" title="Play / pause" style="' + tbtn + 'font-weight:bold;">▶︎</button>' +
+        '<button data-el="fwd" title="Forward 0.5s" style="' + tbtn + '">⏩</button>' +
+        '<button data-el="nf" title="Next frame (settled moment)" style="' + tbtn + '">⏭</button></div>' +
+        '<div data-el="tlTime" style="color:#aaa;text-align:center;margin-top:2px;">–</div></div>' +
         '<button data-el="one" style="' +
         btn +
         '">📷 Grab frame</button>' +
@@ -585,7 +598,79 @@
         run(grabAll)
     })
 
+    // ---------- Timeline controls ----------
+    var PLAY = '▶︎' // ︎ = plain text, not an emoji
+    var PAUSE = '❚❚'
+    var tlRaf = 0
+    var scrubbing = false
+    function fmt2(n) {
+        return (Math.round(n * 100) / 100).toFixed(2)
+    }
+    function tlTick() {
+        if (tl) {
+            if (!scrubbing) els.scrub.value = tl.time()
+            els.tlTime.textContent = fmt2(tl.time()) + ' / ' + fmt2(tl.duration()) + 's'
+            els.play.textContent = tl.paused() ? PLAY : PAUSE
+        }
+        tlRaf = panelWin.requestAnimationFrame(tlTick)
+    }
+    if (tl) {
+        els.scrub.max = tl.duration()
+        els.scrub.addEventListener('input', function () {
+            scrubbing = true
+            tl.pause()
+            tl.time(parseFloat(els.scrub.value))
+        })
+        els.scrub.addEventListener('change', function () {
+            scrubbing = false
+        })
+        els.play.addEventListener('click', function () {
+            if (tl.paused()) {
+                if (tl.time() >= tl.duration() - 0.01) tl.time(0)
+                tl.play()
+            } else tl.pause()
+        })
+        function stepBy(d) {
+            tl.pause()
+            tl.time(Math.min(tl.duration(), Math.max(0, tl.time() + d)))
+        }
+        els.back.addEventListener('click', function () {
+            stepBy(-0.5)
+        })
+        els.fwd.addEventListener('click', function () {
+            stepBy(0.5)
+        })
+        function jumpFrame(dir) {
+            var ts = frameTimes().map(function (f) {
+                return f.t
+            })
+            var now = tl.time(),
+                to = null
+            if (dir > 0) {
+                for (var i = 0; i < ts.length; i++) if (ts[i] > now + 0.05) { to = ts[i]; break }
+                if (to === null) to = ts[0] // wrap to the first frame
+            } else {
+                for (var j = ts.length - 1; j >= 0; j--) if (ts[j] < now - 0.05) { to = ts[j]; break }
+                if (to === null) to = ts[ts.length - 1]
+            }
+            if (to !== null) {
+                tl.pause()
+                tl.time(to)
+            }
+        }
+        els.pf.addEventListener('click', function () {
+            jumpFrame(-1)
+        })
+        els.nf.addEventListener('click', function () {
+            jumpFrame(1)
+        })
+        tlTick()
+    } else {
+        els.tlBox.style.display = 'none'
+    }
+
     function destroy() {
+        panelWin.cancelAnimationFrame(tlRaf)
         closeCapture()
         box.remove()
         try {
