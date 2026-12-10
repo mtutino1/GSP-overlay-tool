@@ -1,5 +1,5 @@
 // ============================================
-// OverlayToolV3.8.0
+// OverlayToolV3.9.0
 // ============================================
 // Paste into browser console while previewing a banner.
 //
@@ -13,6 +13,15 @@
 // - "Inspect thru link" (separate, on by default) lets Inspect pass through the
 //   full-banner #catch-all clickthrough link, so you can see the real elements
 // - Closing the tool resumes playback
+//
+// SCREENGRAB (3.9) - "Screengrab (JPG)" saves the banner as it looks right now, at 1x
+// (the banner's own pixel size). The browser asks once per click which screen to share:
+// pick "This tab" and Allow. The tool's own overlays (comp, guides, docked panel) are hidden for the shot
+//
+// GUIDES (3.9) - alignment aids, drawn over the banner, never written into the frame code
+// - "+ Vertical" / "+ Horizontal" add a guide; drag its square handle, or type its X / Y
+//   (banner pixels). Guides stay put while you switch frames, so you can line things up
+//   frame to frame. "Thirds" draws the banner split into thirds both ways
 //
 // FRAME EDITOR (3.3; Position / Nudge, pinning, text controls in 3.6) - the main way to position things
 // - Paste the frame's Contents variable (e.g. frame4Contents) into the box
@@ -180,6 +189,10 @@
             </label>
             <label style="${row}"><input data-el="show" type="checkbox" checked> Show comp</label>
             <label style="${row}" title="Lets Inspect pass through the full-banner #catch-all link"><input data-el="catchall" type="checkbox" checked> Inspect thru link</label>
+            <div style="display:flex;gap:4px;margin:5px 0;">
+                <button data-el="grab" title="Save the banner as it looks right now as a 1x JPG (the browser will ask to share this tab)" style="${tlBtn}">📷 Screengrab (JPG, 1x)</button>
+            </div>
+            <div data-el="grabStatus" style="color:#fc6;"></div>
 
             <div style="border-top:1px solid #555;margin-top:6px;padding-top:4px;">
                 <div style="display:flex;justify-content:space-between;">
@@ -195,6 +208,19 @@
                     <label style="${row}"><input data-el="helpers" type="checkbox" checked> Layout Mode</label>
                     <label style="${row}"><input data-el="sheenDebug" type="checkbox"> Sheen Debug</label>
                     <label style="${row}"><input data-el="designRules" type="checkbox"> Design Rules</label>
+                </div>
+            </div>
+
+            <div style="border-top:1px solid #555;margin-top:6px;padding-top:4px;">
+                <b data-el="gdToggle" title="Show / hide Guides" style="cursor:pointer;">▾ Guides</b>
+                <div data-el="gdBox">
+                    <div style="display:flex;gap:4px;margin-top:4px;">
+                        <button data-el="gdAddV" title="Add a vertical guide (drag it, or type its X)" style="${tlBtn}">+ Vertical</button>
+                        <button data-el="gdAddH" title="Add a horizontal guide (drag it, or type its Y)" style="${tlBtn}">+ Horizontal</button>
+                        <button data-el="gdClear" title="Remove all guides" style="${tlBtn}">Clear</button>
+                    </div>
+                    <label style="${row}"><input data-el="gdThirds" type="checkbox"> Thirds (whole banner)</label>
+                    <div data-el="gdList"></div>
                 </div>
             </div>
 
@@ -1964,6 +1990,244 @@
     get('designRules').addEventListener('change', updateDebugClasses)
     updateDebugClasses()
 
+    // ---------- Guides (alignment aids; overlay only, never exported) ----------
+    var GUIDE_COLOR = '#00e5ff'
+    var THIRD_COLOR = '#ff4fd8'
+    var guides = [] // { v: true (vertical) | false, pos: banner px, el, line, handle }
+    var guideLayer = doc.createElement('div')
+    guideLayer.style.cssText =
+        'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:' + (Z - 1) + ';'
+    doc.body.appendChild(guideLayer)
+    var thirdEls = []
+    for (var ti = 0; ti < 4; ti++) {
+        var te = doc.createElement('div')
+        te.style.cssText = 'position:fixed;pointer-events:none;display:none;background:' + THIRD_COLOR + ';opacity:0.8;'
+        guideLayer.appendChild(te)
+        thirdEls.push(te)
+    }
+
+    function bannerRect() {
+        var b = doc.getElementById('banner') || doc.querySelector('.frame')
+        if (!b) return null
+        var r = b.getBoundingClientRect()
+        if (!r.width) return null
+        // banner px -> screen px (handles a scaled preview)
+        var k = b.offsetWidth ? r.width / b.offsetWidth : 1
+        return { l: r.left, t: r.top, w: r.width, h: r.height, k: k, bw: r.width / k, bh: r.height / k }
+    }
+
+    function layoutGuides() {
+        var r = bannerRect()
+        var showThirds = get('gdThirds').checked
+        thirdEls.forEach(function (e, i) {
+            if (!r || !showThirds) return (e.style.display = 'none')
+            var vert = i < 2
+            var f = (i % 2 + 1) / 3
+            e.style.display = 'block'
+            e.style.left = (vert ? r.l + r.w * f : r.l) + 'px'
+            e.style.top = (vert ? r.t : r.t + r.h * f) + 'px'
+            e.style.width = vert ? '1px' : r.w + 'px'
+            e.style.height = vert ? r.h + 'px' : '1px'
+        })
+        guides.forEach(function (g) {
+            if (!r) return (g.el.style.display = 'none')
+            g.el.style.display = 'block'
+            var s = g.pos * r.k
+            g.el.style.left = (g.v ? r.l + s : r.l) + 'px'
+            g.el.style.top = (g.v ? r.t : r.t + s) + 'px'
+            g.line.style.cssText =
+                'position:absolute;left:0;top:0;pointer-events:none;background:' + GUIDE_COLOR + ';' +
+                (g.v ? 'width:1px;height:' + r.h + 'px;' : 'height:1px;width:' + r.w + 'px;')
+            g.handle.style.cssText =
+                'position:absolute;width:11px;height:11px;box-sizing:border-box;pointer-events:auto;' +
+                'background:' + GUIDE_COLOR + ';border:1px solid #003c46;border-radius:2px;touch-action:none;' +
+                (g.v ? 'left:-5px;top:0;cursor:ew-resize;' : 'left:0;top:-5px;cursor:ns-resize;')
+        })
+    }
+    function round1(n) {
+        return Math.round(n * 10) / 10
+    }
+    function renderGuideList() {
+        var list = get('gdList')
+        list.innerHTML = ''
+        guides.forEach(function (g, i) {
+            var rowEl = panelDoc.createElement('div')
+            rowEl.style.cssText = 'display:flex;gap:4px;align-items:center;margin-top:4px;'
+            rowEl.innerHTML =
+                '<span style="width:12px;color:' + GUIDE_COLOR + ';">' + (g.v ? 'X' : 'Y') + '</span>' +
+                '<input type="number" step="1" style="' + numIn + '">' +
+                '<button title="Remove" style="' + tlBtn + 'flex:0 0 22px;">×</button>'
+            var inp = rowEl.querySelector('input')
+            g.input = inp
+            inp.value = round1(g.pos)
+            inp.addEventListener('input', function () {
+                var v = parseFloat(inp.value)
+                if (isNaN(v)) return
+                g.pos = v
+                layoutGuides()
+            })
+            rowEl.querySelector('button').addEventListener('click', function () {
+                g.el.remove()
+                guides.splice(guides.indexOf(g), 1)
+                renderGuideList()
+            })
+            list.appendChild(rowEl)
+        })
+    }
+    function addGuide(vertical) {
+        var r = bannerRect()
+        var g = { v: vertical, pos: r ? round1((vertical ? r.bw : r.bh) / 2) : 0 }
+        g.el = doc.createElement('div')
+        g.el.style.cssText = 'position:fixed;width:0;height:0;pointer-events:none;'
+        g.line = doc.createElement('div')
+        g.handle = doc.createElement('div')
+        g.handle.title = 'Drag to move this guide'
+        g.el.appendChild(g.line)
+        g.el.appendChild(g.handle)
+        guideLayer.appendChild(g.el)
+        g.handle.addEventListener('pointerdown', function (e) {
+            var br = bannerRect()
+            if (!br) return
+            e.preventDefault()
+            e.stopPropagation()
+            g.handle.setPointerCapture(e.pointerId)
+            function move(ev) {
+                var rr = bannerRect()
+                if (!rr) return
+                g.pos = round1((g.v ? ev.clientX - rr.l : ev.clientY - rr.t) / rr.k)
+                if (g.input) g.input.value = g.pos
+                layoutGuides()
+            }
+            function up(ev) {
+                g.handle.removeEventListener('pointermove', move)
+                g.handle.removeEventListener('pointerup', up)
+                try { g.handle.releasePointerCapture(ev.pointerId) } catch (x) {}
+            }
+            g.handle.addEventListener('pointermove', move)
+            g.handle.addEventListener('pointerup', up)
+        })
+        guides.push(g)
+        renderGuideList()
+        layoutGuides()
+    }
+    get('gdAddV').addEventListener('click', function () { addGuide(true) })
+    get('gdAddH').addEventListener('click', function () { addGuide(false) })
+    get('gdClear').addEventListener('click', function () {
+        guides.forEach(function (g) { g.el.remove() })
+        guides = []
+        renderGuideList()
+    })
+    get('gdThirds').addEventListener('change', layoutGuides)
+    get('gdToggle').addEventListener('click', function () {
+        var hide = get('gdBox').style.display !== 'none'
+        get('gdBox').style.display = hide ? 'none' : ''
+        this.textContent = (hide ? '▸' : '▾') + ' Guides'
+    })
+    win.addEventListener('resize', layoutGuides)
+    win.addEventListener('scroll', layoutGuides, true)
+    var guideTick = win.setInterval(layoutGuides, 500) // banner can move without an event (layout shifts)
+    layoutGuides()
+
+    // ---------- Screengrab (1x JPG of the banner) ----------
+    function grabStatus(t) {
+        get('grabStatus').textContent = t || ''
+    }
+    // The banner's rectangle in panelWin's viewport (adds up iframe offsets when the banner is in an iframe)
+    function bannerRectInTop() {
+        var b = doc.getElementById('banner') || doc.querySelector('.frame')
+        if (!b) return null
+        var r = b.getBoundingClientRect()
+        var x = r.left,
+            y = r.top,
+            w = win
+        while (w !== panelWin) {
+            var fe = w.frameElement
+            if (!fe) return null
+            var fr = fe.getBoundingClientRect()
+            x += fr.left + fe.clientLeft
+            y += fr.top + fe.clientTop
+            w = w.parent
+        }
+        return { x: x, y: y, w: r.width, h: r.height, bw: b.offsetWidth || r.width, bh: b.offsetHeight || r.height }
+    }
+    function nextPaint() {
+        return new Promise(function (res) {
+            panelWin.requestAnimationFrame(function () {
+                panelWin.requestAnimationFrame(function () {
+                    setTimeout(res, 120)
+                })
+            })
+        })
+    }
+    function saveGrab() {
+        var md = panelWin.navigator.mediaDevices
+        if (!md || !md.getDisplayMedia) return grabStatus('This browser cannot take screengrabs.')
+        if (!bannerRectInTop()) return grabStatus('Could not find the banner.')
+        grabStatus('Choose "This tab" in the browser prompt, then Allow…')
+        var hidden = [img, guideLayer]
+        var panelWasShown = panel.style.visibility
+        var stream, video
+        var done = function () {
+            if (stream) stream.getTracks().forEach(function (t) { t.stop() })
+            if (video) video.remove()
+            hidden.forEach(function (n) { n.style.visibility = '' })
+            panel.style.visibility = panelWasShown
+        }
+        md.getDisplayMedia({ video: true, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' })
+            .then(function (st) {
+                stream = st
+                video = panelDoc.createElement('video')
+                video.muted = true
+                video.srcObject = st
+                video.style.cssText = 'position:fixed;left:-99999px;top:0;'
+                panelDoc.body.appendChild(video)
+                return video.play()
+            })
+            .then(function () {
+                hidden.forEach(function (n) { n.style.visibility = 'hidden' })
+                if (panelDoc === doc) panel.style.visibility = 'hidden' // docked inside the page: keep it out of the shot
+                return nextPaint()
+            })
+            .then(function () {
+                var r = bannerRectInTop()
+                if (!r || !video.videoWidth) throw new Error('no picture')
+                var k = video.videoWidth / panelWin.innerWidth // capture pixels per CSS pixel
+                var c = panelDoc.createElement('canvas')
+                c.width = Math.round(r.bw)
+                c.height = Math.round(r.bh)
+                var g = c.getContext('2d')
+                g.fillStyle = '#fff'
+                g.fillRect(0, 0, c.width, c.height)
+                g.imageSmoothingQuality = 'high'
+                g.drawImage(video, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, c.width, c.height)
+                var name =
+                    'banner_' + c.width + 'x' + c.height + (tl ? '_t' + tl.time().toFixed(2) + 's' : '') + '.jpg'
+                done()
+                c.toBlob(
+                    function (blob) {
+                        var a = panelDoc.createElement('a')
+                        a.href = URL.createObjectURL(blob)
+                        a.download = name
+                        panelDoc.body.appendChild(a)
+                        a.click()
+                        a.remove()
+                        grabStatus('Saved ' + name + ' (' + c.width + 'x' + c.height + ')')
+                    },
+                    'image/jpeg',
+                    0.95
+                )
+            })
+            .catch(function (err) {
+                done()
+                grabStatus(
+                    err && err.name === 'NotAllowedError'
+                        ? 'Screengrab cancelled (or blocked here - allow screen sharing, or open the banner on its own page).'
+                        : 'Screengrab failed: ' + (err && err.message)
+                )
+            })
+    }
+    get('grab').addEventListener('click', saveGrab)
+
     initFrameEditor()
     applyMinimized()
     try {
@@ -1995,6 +2259,10 @@
         }
         win.cancelAnimationFrame(raf)
         img.remove()
+        win.clearInterval(guideTick)
+        win.removeEventListener('resize', layoutGuides)
+        win.removeEventListener('scroll', layoutGuides, true)
+        guideLayer.remove()
         panel.remove()
         helperStyle.remove()
         destroyFrameEditor()
@@ -2009,7 +2277,7 @@
         ;[window, win, panelWin].forEach(function (w) {
             delete w.__overlayToolV3
         })
-        console.log('OverlayToolV3.8.0 closed')
+        console.log('OverlayToolV3.9.0 closed')
     }
 
     var api = { destroy: destroy }
@@ -2018,7 +2286,7 @@
     })
 
     console.log(
-        'OverlayToolV3.8.0 loaded' +
+        'OverlayToolV3.9.0 loaded' +
             (inBanner ? '' : ' - comp in banner iframe, panel in outer page')
     )
     console.log(

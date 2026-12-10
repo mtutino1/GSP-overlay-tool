@@ -7,13 +7,13 @@ Browser tool for building and QA'ing HTML banners in Innovid: overlay a design c
 **Console** – paste on the banner preview page:
 
 ```
-(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.8.0/overlay-tool.js';document.body.appendChild(s)})()
+(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.9.0/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 **Bookmarklet** – create a bookmark with this as the URL:
 
 ```
-javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.8.0/overlay-tool.js';document.body.appendChild(s)})()
+javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/mtutino1/GSP-overlay-tool@v3.9.0/overlay-tool.js';document.body.appendChild(s)})()
 ```
 
 If the preview site blocks outside scripts, paste the contents of `overlay-tool.js` into the console instead.
@@ -57,8 +57,12 @@ Copy before closing the tool or reloading the preview: moves you haven't copied 
 - Position with inline styles in the frame, not in `customStyles`.
 - Per-frame animations go in a `<script>` as the first thing inside the wrapper, using the frame's `tl`, e.g. `tl.to('#main-logo', { duration: 0.5, y: 24, ease: 'power1.inOut' }, 0.1)`.
 
+## Fast Start banner workflow
+
+The tool is one half of the Fast Start build process. The Innovid template rules (sheen, `exit-time`, hover), the PSD-to-code pipeline in `tools/comp-match/`, the speed conventions and the current state of the deliverables are in [`docs/FAST_START_WORKFLOW.md`](docs/FAST_START_WORKFLOW.md).
+
 ## Releasing a new version
 
 1. Update `overlay-tool.js` and push.
-2. Tag it, e.g. `git tag v3.8.0 && git push origin v3.8.0` (or create a release on GitHub with a new tag).
+2. Tag it, e.g. `git tag v3.9.0 && git push origin v3.9.0` (or create a release on GitHub with a new tag).
 3. Change the `@v…` version to the new tag in the loader and bookmarklet above.
