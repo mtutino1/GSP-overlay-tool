@@ -1,5 +1,5 @@
 // ============================================
-// OverlayToolV3.9.0
+// OverlayToolV3.9.1
 // ============================================
 // Paste into browser console while previewing a banner.
 //
@@ -15,8 +15,8 @@
 // - Closing the tool resumes playback
 //
 // SCREENGRAB (3.9) - "Screengrab (JPG)" saves the banner as it looks right now, at 1x
-// (the banner's own pixel size). The browser asks once per click which screen to share:
-// pick "This tab" and Allow. The tool's own overlays (comp, guides, docked panel) are hidden for the shot
+// (the banner's own pixel size). The browser asks once per click what to share:
+// pick the banner's TAB (not a window or screen) and Share. The tool's own overlays (comp, guides, docked panel) are hidden for the shot
 //
 // GUIDES (3.9) - alignment aids, drawn over the banner, never written into the frame code
 // - "+ Vertical" / "+ Horizontal" add a guide; drag its square handle, or type its X / Y
@@ -2163,7 +2163,7 @@
         var md = panelWin.navigator.mediaDevices
         if (!md || !md.getDisplayMedia) return grabStatus('This browser cannot take screengrabs.')
         if (!bannerRectInTop()) return grabStatus('Could not find the banner.')
-        grabStatus('Choose "This tab" in the browser prompt, then Allow…')
+        grabStatus("Pick the banner's TAB in the browser prompt (Chrome Tab list), then Share…")
         var hidden = [img, guideLayer]
         var panelWasShown = panel.style.visibility
         var stream, video
@@ -2173,8 +2173,20 @@
             hidden.forEach(function (n) { n.style.visibility = '' })
             panel.style.visibility = panelWasShown
         }
-        md.getDisplayMedia({ video: true, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' })
+        // No preferCurrentTab: from the pop-out that would offer only the pop-out itself.
+        // Leave the choice to the user and ask for tabs first (windows / screens hidden)
+        md.getDisplayMedia({
+            video: { displaySurface: 'browser' },
+            audio: false,
+            monitorTypeSurfaces: 'exclude',
+            surfaceSwitching: 'exclude',
+        })
             .then(function (st) {
+                var surface = st.getVideoTracks()[0].getSettings().displaySurface
+                if (surface && surface !== 'browser') {
+                    st.getTracks().forEach(function (t) { t.stop() })
+                    throw new Error('Pick the banner\'s browser TAB, not a window or screen, so the banner can be cropped out.')
+                }
                 stream = st
                 video = panelDoc.createElement('video')
                 video.muted = true
@@ -2277,7 +2289,7 @@
         ;[window, win, panelWin].forEach(function (w) {
             delete w.__overlayToolV3
         })
-        console.log('OverlayToolV3.9.0 closed')
+        console.log('OverlayToolV3.9.1 closed')
     }
 
     var api = { destroy: destroy }
@@ -2286,7 +2298,7 @@
     })
 
     console.log(
-        'OverlayToolV3.9.0 loaded' +
+        'OverlayToolV3.9.1 loaded' +
             (inBanner ? '' : ' - comp in banner iframe, panel in outer page')
     )
     console.log(
