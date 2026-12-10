@@ -63,7 +63,7 @@ The tool is one half of the Fast Start build process. The Innovid template rules
 
 ## BannerGrab (screenshots)
 
-`banner-grab.js` is a separate tool from the overlay tool: a small box (bottom-left) with **Grab frame** (the banner as it looks right now) and **Grab all frames** (one image per frame, all in one `.zip`). Output is a 1x JPG (PNG in the dropdown), named with the preview's version name and the banner size. The browser asks "Allow this tab to be seen?" once per grab: click Allow. Close the Overlay Tool's comp first, or it shows in the picture.
+`banner-grab.js` is a separate tool from the overlay tool: a small box (bottom-left) with **Grab frame** (the banner as it looks right now) and **Grab all frames** (one image per frame, all in one `.zip`). Output is a JPG (PNG in the dropdown) at 1x, 2x or 4x (bigger sizes are scaled up from what the browser shows, unless you zoom the browser first), named with the preview's version name and the banner size. The browser asks "Allow this tab to be seen?" once per grab: click Allow. Close the Overlay Tool's comp first, or it shows in the picture.
 
 Load it the same way as the overlay tool, with the file name changed (after the release is tagged):
 

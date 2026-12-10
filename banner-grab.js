@@ -1,5 +1,5 @@
 // ============================================
-// BannerGrab v1.0.0
+// BannerGrab v1.1.0
 // ============================================
 // Paste into the browser console (or load as a bookmarklet) while previewing a banner.
 // A small "BannerGrab" box appears in the bottom-left of the page.
@@ -8,6 +8,11 @@
 //   pixel size), as a JPG (or PNG). The timeline is paused at the moment you click.
 // - "Grab all frames": steps through every frame of the banner (each frame's settled moment)
 //   and saves them together in ONE .zip, one image per frame.
+//
+// Size: 1x (the banner's own pixel size), 2x or 4x. The picture can only be as sharp as the
+// browser shows it: on a normal screen 2x / 4x are scaled up from the capture. For real extra
+// detail, zoom the browser (Ctrl +) to 200% / 400% first, as long as the banner still fits the window.
+// Black edges that some captures have at the sides are trimmed off.
 //
 // The browser asks once per grab: "Allow this tab to be seen?" - click Allow. Because the
 // button lives in the banner's own tab, Chrome offers THIS tab directly (no tab list).
@@ -22,7 +27,7 @@
 // ============================================
 
 ;(function () {
-    var VERSION = '1.0.0'
+    var VERSION = '1.1.0'
     var Z = 2147483647
     var SETTLE = 1.0 // seconds after a frame's "Rest" label that "Grab all" captures
 
@@ -197,7 +202,8 @@
         btn +
         '">🎞 Grab all frames (.zip)</button>' +
         '<label style="display:block;margin:3px 0;">Format ' +
-        '<select data-el="fmt" style="font:11px monospace;"><option value="jpg" selected>JPG</option><option value="png">PNG</option></select></label>' +
+        '<select data-el="fmt" style="font:11px monospace;"><option value="jpg" selected>JPG</option><option value="png">PNG</option></select>' +
+        ' Size <select data-el="scale" style="font:11px monospace;"><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>' +
         '<div data-el="status" style="color:#fc6;min-height:14px;word-break:break-word;"></div>'
     panelDoc.body.appendChild(box)
     var els = {}
@@ -260,7 +266,7 @@
         if (!md || !md.getDisplayMedia) return Promise.reject(new Error('This browser cannot capture the tab.'))
         return md
             .getDisplayMedia({
-                video: { displaySurface: 'browser' },
+                video: { displaySurface: 'browser', width: { max: 7680 }, height: { max: 4320 } },
                 audio: false,
                 preferCurrentTab: true,
                 selfBrowserSurface: 'include',
@@ -329,12 +335,71 @@
     }
 
     // Draw the current video frame, cropped to the banner, into a canvas at 1x
+    function scaleValue() {
+        return +els.scale.value || 1
+    }
+    // Black columns / rows along the edges of a capture (a crop that is a hair too big) are not part of the banner
+    function trimBlack(src) {
+        var w = src.width,
+            h = src.height
+        var d = src.getContext('2d').getImageData(0, 0, w, h).data
+        function dark(i) {
+            return d[i] < 22 && d[i + 1] < 22 && d[i + 2] < 22
+        }
+        function colDark(x) {
+            for (var y = 0; y < h; y += 2) if (!dark((y * w + x) * 4)) return false
+            return true
+        }
+        function rowDark(y) {
+            for (var x = 0; x < w; x += 2) if (!dark((y * w + x) * 4)) return false
+            return true
+        }
+        var maxX = Math.ceil(w * 0.04),
+            maxY = Math.ceil(h * 0.08)
+        var l = 0,
+            r = 0,
+            t = 0,
+            bm = 0
+        while (l < maxX && colDark(l)) l++
+        while (r < maxX && colDark(w - 1 - r)) r++
+        while (t < maxY && rowDark(t)) t++
+        while (bm < maxY && rowDark(h - 1 - bm)) bm++
+        return { x: l, y: t, w: w - l - r, h: h - t - bm }
+    }
+
     function frameToCanvas() {
         var b = bannerEl()
         if (!b) throw new Error('Could not find the banner.')
-        var w = Math.round(b.offsetWidth || b.getBoundingClientRect().width)
-        var h = Math.round(b.offsetHeight || b.getBoundingClientRect().height)
+        var cssW = Math.round(b.offsetWidth || b.getBoundingClientRect().width)
+        var cssH = Math.round(b.offsetHeight || b.getBoundingClientRect().height)
+        var sc = scaleValue()
+        var w = cssW * sc,
+            h = cssH * sc
         if (!video.videoWidth) throw new Error('No picture came from the capture.')
+        // 1. the banner's pixels, at the capture's own resolution
+        var sx = 0,
+            sy = 0,
+            sw = video.videoWidth,
+            sh = video.videoHeight
+        if (cropped) {
+            // Chrome already cropped the stream to the banner: check the shape is right
+            var ratio = video.videoWidth / video.videoHeight
+            if (Math.abs(ratio / (cssW / cssH) - 1) > 0.03) throw new Error('The crop does not match the banner (try again).')
+        } else {
+            var r = bannerRectInTop()
+            if (!r) throw new Error('Could not locate the banner in the page.')
+            var k = video.videoWidth / panelWin.innerWidth
+            sx = Math.max(0, Math.round(r.x * k))
+            sy = Math.max(0, Math.round(r.y * k))
+            sw = Math.min(video.videoWidth - sx, Math.round(r.w * k))
+            sh = Math.min(video.videoHeight - sy, Math.round(r.h * k))
+        }
+        var raw = panelDoc.createElement('canvas')
+        raw.width = sw
+        raw.height = sh
+        raw.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh)
+        // 2. drop black edge columns / rows, 3. scale to the chosen size
+        var tr = trimBlack(raw)
         var c = panelDoc.createElement('canvas')
         c.width = w
         c.height = h
@@ -342,17 +407,9 @@
         g.fillStyle = '#fff'
         g.fillRect(0, 0, w, h)
         g.imageSmoothingQuality = 'high'
-        if (cropped) {
-            // Chrome already cropped the stream to the banner: check the shape is right, then scale to 1x
-            var ratio = video.videoWidth / video.videoHeight
-            if (Math.abs(ratio / (w / h) - 1) > 0.03) throw new Error('The crop does not match the banner (try again).')
-            g.drawImage(video, 0, 0, w, h)
-        } else {
-            var r = bannerRectInTop()
-            if (!r) throw new Error('Could not locate the banner in the page.')
-            var k = video.videoWidth / panelWin.innerWidth
-            g.drawImage(video, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, w, h)
-        }
+        g.drawImage(raw, tr.x, tr.y, tr.w, tr.h, 0, 0, w, h)
+        c.__native = sw / cssW // how many capture pixels per banner pixel (sharpness available)
+        c.__css = [cssW, cssH]
         assertNotBlank(c)
         return c
     }
@@ -385,7 +442,14 @@
     }
     function baseName(c) {
         var v = versionName()
-        return 'banner_' + (v ? v + '_' : '') + c.width + 'x' + c.height
+        var sc = scaleValue()
+        return 'banner_' + (v ? v + '_' : '') + c.__css[0] + 'x' + c.__css[1] + (sc > 1 ? '@' + sc + 'x' : '')
+    }
+    function sharpNote(c) {
+        var sc = scaleValue()
+        return sc > 1 && c.__native < sc * 0.95
+            ? ' - note: the capture was only ' + c.__native.toFixed(1) + 'x sharp, so this is scaled up. Zoom the browser to ' + sc * 100 + '% first for real detail.'
+            : ''
     }
 
     function withTimeline(fn) {
@@ -429,7 +493,7 @@
                     var name = baseName(c) + (time !== null ? '_t' + time.toFixed(2) + 's' : '') + '.' + ext()
                     return toBlob(c, fmt).then(function (blob) {
                         saveBlob(blob, name)
-                        status('Saved ' + name)
+                        status('Saved ' + name + sharpNote(c))
                     })
                 })
         })
@@ -459,6 +523,7 @@
         if (!times.length) return Promise.reject(new Error('No frames found on the timeline.'))
         var fmt = els.fmt.value
         var files = []
+        var lastCanvas = null
         var enc = fmt === 'png' ? 'png' : 'jpg'
         return withTimeline(function () {
             status('Click Allow in the browser prompt…')
@@ -474,6 +539,7 @@
                         })
                         .then(function () {
                             var c = frameToCanvas()
+                            lastCanvas = c
                             base = base || baseName(c)
                             return toBlob(c, fmt).then(function (blob) {
                                 return blob.arrayBuffer().then(function (buf) {
@@ -486,7 +552,7 @@
                     box.style.visibility = ''
                     var zipName = (base || 'banner') + '_frames.zip'
                     saveBlob(makeZip(files), zipName)
-                    status('Saved ' + zipName + ' (' + files.length + ' frames)')
+                    status('Saved ' + zipName + ' (' + files.length + ' frames)' + (lastCanvas ? sharpNote(lastCanvas) : ''))
                 })
             })
         })
